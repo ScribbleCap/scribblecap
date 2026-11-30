@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/svelte';
 import App from './App.svelte';
 import { listen } from '@tauri-apps/api/event';
 import * as bridge from './lib/bridge';
@@ -9,8 +9,8 @@ import type { LoadedImage } from './lib/image-packet';
 import * as background from './lib/background';
 vi.mock('./lib/background',()=>({backgroundStatus:vi.fn().mockResolvedValue({trayAvailable:true,hotkeyAvailable:true,hotkeyError:null,trayNote:null,platform:'macos'}),setBackgroundSettings:vi.fn(),backgroundReady:vi.fn().mockResolvedValue(undefined),showEditor:vi.fn().mockResolvedValue(undefined),finishQuit:vi.fn().mockResolvedValue(undefined),backgroundCapture:vi.fn()}));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
-const platform = vi.hoisted(() => ({ desktop: true }));
-vi.mock('./lib/bridge', () => ({ droppedImage: vi.fn(), saveImage: vi.fn(), copyImage: vi.fn(), dragImage: vi.fn(), restorePrivacy: vi.fn(), privacyImage: vi.fn(), beginDrag: vi.fn(), cancelDrag: vi.fn(), get desktop() { return platform.desktop; }, openImage: vi.fn(), pasteImage: vi.fn(), browserImage: vi.fn() }));
+const platform = vi.hoisted(() => ({ desktop: true, systemShareSupported: true }));
+vi.mock('./lib/bridge', () => ({ droppedImage: vi.fn(), shareImage: vi.fn(), get systemShareSupported() { return platform.systemShareSupported; }, saveImage: vi.fn(), copyImage: vi.fn(), dragImage: vi.fn(), restorePrivacy: vi.fn(), privacyImage: vi.fn(), beginDrag: vi.fn(), cancelDrag: vi.fn(), get desktop() { return platform.desktop; }, openImage: vi.fn(), pasteImage: vi.fn(), browserImage: vi.fn() }));
 vi.mock('./lib/capture', () => ({ cancelCapture: vi.fn().mockResolvedValue(undefined), captureState: vi.fn(), captureImage: vi.fn(), captureTimer: vi.fn(), captureResult: vi.fn(), getSettings: vi.fn(), setAutoSave: vi.fn(), chooseCaptureFolder: vi.fn() }));
 // The real core WebAssembly module (built by `pnpm test`), loaded from disk; a fresh
 // instance per test keeps documents independent.
@@ -30,6 +30,8 @@ beforeEach(() => {
   platform.desktop = true;
   vi.mocked(background.backgroundCapture).mockReset().mockResolvedValue(null);
   vi.mocked(background.showEditor).mockClear();vi.mocked(background.finishQuit).mockClear();
+  platform.systemShareSupported = true;
+  vi.mocked(bridge.shareImage).mockReset().mockResolvedValue();
   vi.mocked(bridge.openImage).mockReset(); vi.mocked(bridge.pasteImage).mockReset(); transform.mockReset();
   vi.mocked(listen).mockReset().mockResolvedValue(vi.fn());
   vi.mocked(bridge.droppedImage).mockReset();
@@ -51,6 +53,8 @@ beforeEach(() => {
   vi.stubGlobal('ImageData', class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ scale: vi.fn(), putImageData: vi.fn(), setTransform: transform, clearRect: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(), createPattern: vi.fn(), strokeRect: vi.fn(), save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn(), fill: vi.fn(), stroke: vi.fn() } as unknown as CanvasRenderingContext2D);
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe('image shell', () => {
   it('starts with an accessible empty state and disabled zoom', () => {
@@ -179,6 +183,34 @@ describe('annotation tools', () => {
     expect(background.showEditor).toHaveBeenCalled();expect(background.backgroundCapture).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button',{name:'Cancel'}));await pending;
     expect(background.backgroundCapture).not.toHaveBeenCalled();
+  });
+  it('projects a privacy drag preview at non-unit zoom after panning', async () => {
+    const viewport = await openBig();
+    await fireEvent.click(screen.getByRole('button',{name:'Zoom in'}));
+    await fireEvent.keyDown(window,{key:' '}); await drag(viewport,[210,210],[260,240]); await fireEvent.keyUp(window,{key:' '});
+    const context = vi.mocked(HTMLCanvasElement.prototype.getContext).mock.results[0].value as CanvasRenderingContext2D;
+    vi.mocked(context.fillRect).mockClear(); vi.mocked(context.strokeRect).mockClear();
+    await fireEvent.keyDown(window,{key:'x'});
+    await fireEvent.pointerDown(viewport,{pointerId:2,button:0,isPrimary:true,clientX:280,clientY:260});
+    await fireEvent.pointerMove(viewport,{pointerId:2,isPrimary:true,clientX:380,clientY:310});
+    expect(vi.mocked(context.fillRect)).toHaveBeenLastCalledWith(280,260,100,50);
+    expect(vi.mocked(context.strokeRect)).toHaveBeenLastCalledWith(280,260,100,50);
+    expect(context.lineWidth).toBe(2);
+    await fireEvent.keyDown(screen.getByRole('button',{name:'Redact'}),{key:'Escape'});
+    await fireEvent.pointerUp(viewport,{pointerId:2});
+    expect(bridge.privacyImage).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Esc to stop/)).toBeNull();
+  });
+  it('expires status after four seconds and restarts the timer for a new message', async () => {
+    await openBig(); vi.useFakeTimers();
+    await fireEvent.keyDown(window,{key:'m'});
+    expect(screen.getByRole('status').textContent).toContain('marker');
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await fireEvent.keyDown(window,{key:'h'});
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.getByRole('status').textContent).toContain('highlighter');
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 
   it('starts with the arrow tool and switches tools by key and button', async () => {
@@ -816,4 +848,28 @@ it('shows a queued startup argument error without preventing the editor from ope
   await handler({ event: 'background-action', id: 0, payload: { kind: 'error', message: 'Usage: scribblecap-app capture' } });
   expect(screen.getByRole('alert').textContent).toContain('Usage: scribblecap-app capture');
   expect(screen.getByRole('button', { name: 'Open an image' })).toBeTruthy();
+});
+describe('system share', () => {
+  it('hides the native share item on Linux', () => {
+    platform.systemShareSupported = false;
+    render(App);
+    screen.getByText('Share', { selector: 'summary' }).closest('details')!.open = true;
+    expect(screen.queryByText('Share…', { selector: 'button' })).toBeNull();
+  });
+  it('shares the current document and button anchor, closes the menu, and reports failure', async () => {
+    vi.mocked(bridge.openImage).mockResolvedValue(image());
+    vi.mocked(bridge.shareImage).mockRejectedValueOnce(new Error('Share panel unavailable'));
+    const rect = { x: 52, y: 8, width: 50, height: 28 } as DOMRect;
+    render(App);
+    await fireEvent.click(screen.getByRole('button', { name: 'Open an image' }));
+    await waitFor(() => expect(screen.getByLabelText('test.png, 2 by 1 pixels')).toBeTruthy());
+    const menu = screen.getByText('Share', { selector: 'summary' }).closest('details')!;
+    menu.open = true;
+    vi.spyOn(menu.querySelector('summary')!, 'getBoundingClientRect').mockReturnValue(rect);
+    await fireEvent.click(screen.getByRole('button', { name: 'Share…' }));
+    await waitFor(() => expect(bridge.shareImage).toHaveBeenCalled());
+    expect(vi.mocked(bridge.shareImage).mock.calls[0][2]).toEqual(rect);
+    expect(menu.open).toBe(false);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Share panel unavailable'));
+  });
 });
