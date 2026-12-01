@@ -2,6 +2,7 @@ version: 2
 # Grouped to keep the PR count low: about one PR per ecosystem a week. Minor and
 # patch updates share a PR; a major update gets its own PR so it can be reviewed
 # on its own. Tauri's Rust crates and its npm packages are each kept together.
+# Windows Rust crates stay grouped across major updates because their types must match.
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -16,6 +17,8 @@ updates:
     schedule:
       interval: weekly
     groups:
+      windows-rs:
+        patterns: ["windows", "windows-*"]
       tauri:
         patterns: ["tauri", "tauri-*"]
         update-types: [minor, patch]
