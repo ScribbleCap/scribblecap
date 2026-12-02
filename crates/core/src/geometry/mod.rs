@@ -8,4 +8,4 @@ mod text;
 pub use arrow::arrow_outline;
 pub use freehand::{PointFilter, filter_points, freehand_path};
 pub use primitives::{PaintStyle, PaintedPath, UnsupportedShape, shape_paths};
-pub use text::{TextLayout, layout_text};
+pub use text::{TextLayout, layout_text, text_bounds};

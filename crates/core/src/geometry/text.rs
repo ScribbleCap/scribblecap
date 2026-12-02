@@ -244,6 +244,26 @@ fn contrast(color: Color) -> Color {
     }
 }
 
+/// The area a text element covers in image pixels: the layout box, plus the
+/// padding and pointer of a bubble. The editor uses it for hit testing and handles.
+pub fn text_bounds(text: &Text) -> Result<Rect, UnsupportedShape> {
+    let layout = layout_text(text)?;
+    Ok(match text.style {
+        TextStyle::Bubble => {
+            let pad = text.font_size * 0.3;
+            Rect::new(
+                text.origin.x - pad,
+                text.origin.y - pad,
+                layout.width + 2.0 * pad,
+                layout.height + 3.0 * pad,
+            )
+        }
+        TextStyle::Plain | TextStyle::Label => {
+            Rect::new(text.origin.x, text.origin.y, layout.width, layout.height)
+        }
+    })
+}
+
 pub(super) fn text_paths(text: &Text) -> Result<Vec<PaintedPath>, UnsupportedShape> {
     let layout = layout_text(text)?;
     let mut paths = Vec::new();
@@ -328,4 +348,45 @@ pub(super) fn step_paths(step: &Step) -> Result<Vec<PaintedPath>, UnsupportedSha
     );
     fill(&mut paths, path, contrast(step.color));
     Ok(paths)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(style: TextStyle) -> Text {
+        Text {
+            origin: Point::new(10.0, 20.0),
+            text: "Hello\nworld".into(),
+            style,
+            color: Color::rgba(229, 25, 74, 255),
+            font_size: 20.0,
+            font: None,
+            wrap_width: None,
+            align: TextAlign::Left,
+            attached_to: None,
+        }
+    }
+
+    #[test]
+    fn bounds_cover_the_layout_and_bubble_decoration() {
+        let plain = text(TextStyle::Plain);
+        let layout = layout_text(&plain).unwrap();
+        let bounds = text_bounds(&plain).unwrap();
+        assert_eq!(bounds, Rect::new(10.0, 20.0, layout.width, layout.height));
+        assert!(layout.height > 2.0 * 20.0, "two lines");
+        let bubble = text_bounds(&text(TextStyle::Bubble)).unwrap();
+        assert_eq!((bubble.x, bubble.y), (4.0, 14.0));
+        assert_eq!(bubble.width, layout.width + 12.0);
+        assert_eq!(bubble.height, layout.height + 18.0, "pointer below the box");
+    }
+
+    #[test]
+    fn bounds_follow_wrap_width_and_reject_invalid_text() {
+        let mut wrapped = text(TextStyle::Plain);
+        wrapped.wrap_width = Some(300.0);
+        assert_eq!(text_bounds(&wrapped).unwrap().width, 300.0);
+        wrapped.font_size = -1.0;
+        assert!(text_bounds(&wrapped).is_err());
+    }
 }

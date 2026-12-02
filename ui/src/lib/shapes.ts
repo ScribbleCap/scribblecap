@@ -1,22 +1,30 @@
 // Editing operations on shape parameters (start/end points, rectangles). The
 // painted geometry always comes from the core; these functions only decide which
 // parameters a drag produces and whether a point is on a shape.
-import type { Box, Pt, Shape } from './core';
+import type { Box, Pt, Shape, TextStyle } from './core';
 
-export type Tool = 'select' | 'arrow' | 'line' | 'rectangle' | 'roundedRectangle' | 'ellipse' | 'marker' | 'highlighter' | 'stamp' | 'step';
+export type Tool = 'select' | 'arrow' | 'line' | 'rectangle' | 'roundedRectangle' | 'ellipse' | 'marker' | 'highlighter' | 'stamp' | 'step' | 'text';
 export type Handle = 'start' | 'end' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 /** One key per tool; also listed in docs/editor.md. */
-export const TOOL_KEYS: Record<string, Tool> = { v: 'select', a: 'arrow', l: 'line', r: 'rectangle', u: 'roundedRectangle', o: 'ellipse', m: 'marker', h: 'highlighter', s: 'stamp', n: 'step' };
+export const TOOL_KEYS: Record<string, Tool> = { v: 'select', a: 'arrow', l: 'line', r: 'rectangle', u: 'roundedRectangle', o: 'ellipse', m: 'marker', h: 'highlighter', s: 'stamp', n: 'step', t: 'text' };
 
 export interface Style { color: string; width: number }
 export const DEFAULT_STYLE: Style = { color: '#e5194a', width: 6 };
 const ARROW_WIDTH_FACTOR = 2; // arrows read best a bit heavier than outlines
 const CORNER_RADIUS_FACTOR = 2.5;
+/** Text font size is this many times the base width: 6 px gives 24 px text. */
+export const FONT_SIZE_FACTOR = 4;
+
+/** A new, empty text element at `at`; the editor opens it for typing. */
+export function createText(at: Pt, style: Style, textStyle: TextStyle, attachedTo?: string): Shape {
+  return { kind: 'text', origin: at, text: '', style: textStyle, color: style.color, fontSize: style.width * FONT_SIZE_FACTOR, ...(attachedTo ? { attachedTo } : {}) };
+}
 
 /** Shape a drag from `from` to `to` produces with a drawing tool. */
 export function create(tool: Exclude<Tool, 'select'>, from: Pt, to: Pt, style: Style): Shape {
   switch (tool) {
+    case 'text': return createText(to, style, 'plain');
     case 'stamp': return { kind: 'stamp', center: to, stamp: 'signal-check', diameter: style.width * 8 };
     case 'step': return { kind: 'step', center: to, number: 1, color: style.color, diameter: style.width * 8 };
     case 'marker': case 'highlighter': return { kind: 'freehand', tool, points: [from, to], color: style.color.slice(0, 7) + (tool === 'highlighter' ? '66' : ''), width: style.width * (tool === 'highlighter' ? 4 : 1) };
@@ -34,13 +42,16 @@ export function boxFrom(a: Pt, b: Pt): Box {
 }
 
 export function translate(shape: Shape, dx: number, dy: number): Shape {
+  if (shape.kind === 'text') return { ...shape, origin: [shape.origin[0] + dx, shape.origin[1] + dy] };
   if ('center' in shape) return { ...shape, center: [shape.center[0] + dx, shape.center[1] + dy] };
   if (shape.kind === 'freehand') return { ...shape, points: shape.points.map(([x, y]) => [x + dx, y + dy]) };
   if ('rect' in shape) { const [x, y, w, h] = shape.rect; return { ...shape, rect: [x + dx, y + dy, w, h] }; }
   return { ...shape, start: [shape.start[0] + dx, shape.start[1] + dy], end: [shape.end[0] + dx, shape.end[1] + dy] };
 }
 
-export function handles(shape: Shape): { handle: Handle; at: Pt }[] {
+/** `box` is the core-measured area of a text shape (see `Core.measure`). */
+export function handles(shape: Shape, box?: Box): { handle: Handle; at: Pt }[] {
+  if (shape.kind === 'text') return box ? [{ handle: 'e', at: [box[0] + box[2], box[1] + box[3] / 2] }] : [];
   if ('center' in shape) return [{ handle: 'e', at: [shape.center[0] + shape.diameter / 2, shape.center[1]] }];
   if (shape.kind === 'freehand') return [];
   if (!('rect' in shape)) return [{ handle: 'start', at: shape.start }, { handle: 'end', at: shape.end }];
@@ -53,6 +64,8 @@ export function handles(shape: Shape): { handle: Handle; at: Pt }[] {
 
 /** Move one handle to `to`. Boxes stay normalised when dragged past the far edge. */
 export function dragHandle(shape: Shape, handle: Handle, to: Pt): Shape {
+  // Text's one handle sets the wrapping width; at least one em so a word still fits.
+  if (shape.kind === 'text') return { ...shape, wrapWidth: Math.max(shape.fontSize, to[0] - shape.origin[0]) };
   if ('center' in shape) return { ...shape, diameter: Math.max(2, 2 * Math.hypot(to[0] - shape.center[0], to[1] - shape.center[1])) };
   if (shape.kind === 'freehand') return shape;
   if (!('rect' in shape)) return handle === 'start' ? { ...shape, start: to } : handle === 'end' ? { ...shape, end: to } : shape;
@@ -66,7 +79,8 @@ export function dragHandle(shape: Shape, handle: Handle, to: Pt): Shape {
 }
 
 /** Whether `p` is on the shape, within `tolerance` image pixels of its outline. */
-export function hitTest(shape: Shape, p: Pt, tolerance: number): boolean {
+export function hitTest(shape: Shape, p: Pt, tolerance: number, box?: Box): boolean {
+  if (shape.kind === 'text') return !!box && p[0] >= box[0] - tolerance && p[0] <= box[0] + box[2] + tolerance && p[1] >= box[1] - tolerance && p[1] <= box[1] + box[3] + tolerance;
   if ('center' in shape) return Math.hypot(p[0] - shape.center[0], p[1] - shape.center[1]) <= shape.diameter / 2 + tolerance;
   if (shape.kind === 'freehand') return shape.points.some((point, i) => distanceToSegment(p, i ? shape.points[i - 1] : point, point) <= shape.width / 2 + tolerance);
   if (!('rect' in shape)) return distanceToSegment(p, shape.start, shape.end) <= shape.width / 2 + tolerance;
@@ -83,8 +97,8 @@ export function hitTest(shape: Shape, p: Pt, tolerance: number): boolean {
 }
 
 /** Topmost element under `p` (elements are bottom-most first). */
-export function topmostAt(elements: { id: string; shape: Shape }[], p: Pt, tolerance: number): string | null {
-  for (let i = elements.length - 1; i >= 0; i--) if (hitTest(elements[i].shape, p, tolerance)) return elements[i].id;
+export function topmostAt(elements: { id: string; shape: Shape; box?: Box }[], p: Pt, tolerance: number): string | null {
+  for (let i = elements.length - 1; i >= 0; i--) if (hitTest(elements[i].shape, p, tolerance, elements[i].box)) return elements[i].id;
   return null;
 }
 
@@ -96,6 +110,7 @@ function distanceToSegment(p: Pt, a: Pt, b: Pt): number {
 
 /** Apply the chosen tool style to an existing annotation. */
 export function restyle(shape: Shape, style: Style): Shape {
+  if (shape.kind === 'text') return { ...shape, color: style.color, fontSize: style.width * FONT_SIZE_FACTOR };
   if (shape.kind === 'stamp') return { ...shape, diameter: style.width * 8 };
   if (shape.kind === 'step') return { ...shape, color: style.color, diameter: style.width * 8 };
   if (shape.kind === 'freehand') return { ...shape, color: style.color + (shape.tool === 'highlighter' ? '66' : ''), width: style.width * (shape.tool === 'highlighter' ? 4 : 1) };
@@ -104,7 +119,8 @@ export function restyle(shape: Shape, style: Style): Shape {
 }
 
 /** Bounds of editable parameters, for keyboard resizing (painting stays in core). */
-export function bounds(shape: Shape): Box {
+export function bounds(shape: Shape, box?: Box): Box {
+  if (shape.kind === 'text') return box ?? [shape.origin[0], shape.origin[1], shape.wrapWidth ?? shape.fontSize, shape.fontSize];
   if ('rect' in shape) return shape.rect;
   if ('center' in shape) return [shape.center[0] - shape.diameter / 2, shape.center[1] - shape.diameter / 2, shape.diameter, shape.diameter];
   const points = shape.kind === 'freehand' ? shape.points : [shape.start, shape.end];
@@ -113,7 +129,9 @@ export function bounds(shape: Shape): Box {
   return [x, y, Math.max(...xs) - x, Math.max(...ys) - y];
 }
 
+/** Text takes `width` as its wrapping width; its height follows from the layout. */
 export function resizeShape(shape: Shape, width: number, height: number): Shape {
+  if (shape.kind === 'text') return { ...shape, wrapWidth: Math.max(shape.fontSize, width) };
   const [x, y, w, h] = bounds(shape);
   const point = ([px, py]: Pt): Pt => [x + (px - x) * width / (w || 1), y + (py - y) * height / (h || 1)];
   if ('rect' in shape) return { ...shape, rect: [x, y, width, height] };
