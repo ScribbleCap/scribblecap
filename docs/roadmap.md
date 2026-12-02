@@ -116,7 +116,9 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   and D7 (cursors and panning).
 - [x] **M2-3 Marker and highlighter.** Deps: M1-3. Core-filtered strokes,
   selection/move, translucent highlighter and undo; see [editor-tools.md](editor-tools.md).
-- [ ] **M2-4 Text**: plain, bubble, label attached to a shape.
+- [x] **M2-4 Text**: plain, bubble, label attached to a shape.
+  Inline typing, editing, wrap handle; labels move and delete with their shape.
+  See [editor-tools.md](editor-tools.md#text-m2-4).
 - [x] **M2-5 Colour and size pickers**, keyboard shortcuts for every tool.
   Includes native menus and selected-annotation styling; see [editor-tools.md](editor-tools.md).
 - [x] **M2-6 Undo/redo** for every operation. Snapshot history in `core`; see

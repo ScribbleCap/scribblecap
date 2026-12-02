@@ -53,4 +53,16 @@ describe('core WebAssembly module', () => {
     for (let i = 0; i < 300; i++) core.add({ kind: 'ellipse', rect: [i, i, 500, 300], stroke: '#e5194a', width: 4 });
     expect(JSON.parse(core.document()).elements).toHaveLength(300);
   });
+  it('measures text and removes labels with their shape', async () => {
+    const core = await createCore(bytes);
+    core.reset(200, 100);
+    const box = core.add({ kind: 'rectangle', rect: [5, 5, 50, 30], stroke: '#e5194a', width: 4 });
+    const label = core.add({ kind: 'text', style: 'label', attachedTo: box.id, origin: [10, 40], text: 'Box', color: '#e5194a', fontSize: 20 });
+    expect(label.paths.length).toBeGreaterThan(0);
+    const [x, y, w, h] = core.measure({ kind: 'text', origin: [10, 40], text: 'Box', color: '#e5194a', fontSize: 20 });
+    expect([x, y]).toEqual([10, 40]);
+    expect(w).toBeGreaterThan(20); expect(h).toBeGreaterThan(20);
+    expect(core.remove(box.id)).toEqual([box.id, label.id]);
+    expect(() => core.measure({ kind: 'line', start: [0, 0], end: [1, 1], color: '#e5194a', width: 1 })).toThrow(CoreError);
+  });
 });
