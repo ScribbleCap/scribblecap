@@ -1,10 +1,10 @@
-# Editor (M2-2, M2-3, M2-5, M2-6, M2-8, M2-10)
+# Editor (M2-2, M2-3, M2-4, M2-5, M2-6, M2-8, M2-10)
 
 The editor draws annotations on the open image. Shapes are edited through the core
 library running as WebAssembly ([decision 0011](decisions/0011-core-in-the-ui.md));
 the UI never computes painted geometry itself.
 
-Marker, highlighter, privacy, styles, stamps and keyboard-access details are in
+Marker, highlighter, text, privacy, styles, stamps and keyboard-access details are in
 [editor-tools.md](editor-tools.md).
 
 ## Layout
@@ -76,7 +76,8 @@ changes nothing.
 | `{"op":"reset","canvas":[w,h]}` | `null`; starts an empty document |
 | `{"op":"add","shape":{…}}` | `{"id","paths"}`; the shape goes on top |
 | `{"op":"update","id","shape":{…}}` | `{"paths"}`; keeps id and stacking order |
-| `{"op":"remove","id"}` | `null` |
+| `{"op":"remove","id"}` | removed ids: the element, then any labels attached to it |
+| `{"op":"measure","shape":{…}}` | `[x,y,w,h]` a text shape covers (layout box; bubbles include padding and pointer); other kinds are an error |
 | `{"op":"setBackgroundRevision","revision":n}` | `null`; sets a runtime-only background identity for the next undo commit; omitted from output document JSON |
 | `{"op":"filterPoints","points":[[x,y],…]}` | filtered points for a completed stroke (maximum 8192 input points) |
 | `{"op":"paint"}` | `[{"id","paths"}]`, bottom-most first |

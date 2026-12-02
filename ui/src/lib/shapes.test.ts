@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Shape } from './core';
-import { boxFrom, create, dragHandle, handles, hitTest, topmostAt, translate, DEFAULT_STYLE } from './shapes';
+import { boxFrom, create, createText, dragHandle, handles, hitTest, resizeShape, restyle, topmostAt, translate, DEFAULT_STYLE, TOOL_KEYS } from './shapes';
 
 describe('shape editing', () => {
   it('keeps freehand strokes selectable and movable with translucent highlighter colour', () => {
@@ -54,5 +54,26 @@ describe('shape editing', () => {
     expect(topmostAt(elements, [0, 50], 2)).toBe('b');
     expect(topmostAt(elements, [0, 20], 2)).toBe('a');
     expect(topmostAt(elements, [50, 20], 2)).toBeNull();
+  });
+});
+
+describe('text shapes', () => {
+  const text = createText([10, 20], { color: '#007aff', width: 6 }, 'plain');
+  const box: [number, number, number, number] = [10, 20, 50, 30];
+  it('creates empty text at the point with the font size from the base width', () => {
+    expect(text).toEqual({ kind: 'text', origin: [10, 20], text: '', style: 'plain', color: '#007aff', fontSize: 24 });
+    expect(createText([0, 0], DEFAULT_STYLE, 'label', 'el-1')).toMatchObject({ style: 'label', attachedTo: 'el-1' });
+    expect(TOOL_KEYS.t).toBe('text');
+  });
+  it('hit tests the core-measured box and sets the wrap width with its handle', () => {
+    expect(hitTest(text, [30, 30], 2, box)).toBe(true);
+    expect(hitTest(text, [70, 30], 2, box)).toBe(false);
+    expect(hitTest(text, [30, 30], 2)).toBe(false);
+    expect(handles(text, box)).toEqual([{ handle: 'e', at: [60, 35] }]);
+    expect(dragHandle(text, 'e', [110, 0])).toMatchObject({ wrapWidth: 100 });
+    expect(dragHandle(text, 'e', [0, 0])).toMatchObject({ wrapWidth: 24 });
+    expect(translate(text, 5, -5)).toMatchObject({ origin: [15, 15] });
+    expect(restyle(text, { color: '#000000', width: 10 })).toMatchObject({ color: '#000000', fontSize: 40 });
+    expect(resizeShape(text, 200, 1)).toMatchObject({ wrapWidth: 200 });
   });
 });

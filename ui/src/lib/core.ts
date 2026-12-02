@@ -5,7 +5,10 @@
 export type Pt = [number, number];
 export type Box = [number, number, number, number];
 
+export type TextStyle = 'plain' | 'bubble' | 'label';
+
 export type Shape =
+  | { kind: 'text'; origin: Pt; text: string; style?: TextStyle; color: string; fontSize: number; font?: string; wrapWidth?: number; align?: 'left' | 'center' | 'right'; attachedTo?: string }
   | { kind: 'stamp'; center: Pt; stamp: string; diameter: number; tailAngle?: number }
   | { kind: 'step'; center: Pt; number: number; color: string; diameter: number }
   | { kind: 'freehand'; tool: 'marker' | 'highlighter'; points: Pt[]; color: string; width: number }
@@ -28,7 +31,10 @@ export interface Core {
   reset(width: number, height: number): void;
   add(shape: Shape): { id: string; paths: WirePath[] };
   update(id: string, shape: Shape): WirePath[];
-  remove(id: string): void;
+  /** Removes the element and any labels attached to it; returns every removed id. */
+  remove(id: string): string[];
+  /** `[x, y, width, height]` a text shape covers, laid out by the core. */
+  measure(shape: Shape): Box;
   document(): string;
   /** End an undoable step (no-op if nothing changed). */
   commit(): HistoryState & { changed: boolean };
@@ -72,7 +78,8 @@ export async function createCore(bytes: BufferSource): Promise<Core> {
     reset: (width, height) => { call({ op: 'reset', canvas: [width, height] }); },
     add: shape => call({ op: 'add', shape }) as { id: string; paths: WirePath[] },
     update: (id, shape) => (call({ op: 'update', id, shape }) as { paths: WirePath[] }).paths,
-    remove: id => { call({ op: 'remove', id }); },
+    remove: id => call({ op: 'remove', id }) as string[],
+    measure: shape => call({ op: 'measure', shape }) as Box,
     document: () => call({ op: 'document' }) as string,
     commit: () => call({ op: 'commit' }) as HistoryState & { changed: boolean },
     undo: () => restore(call({ op: 'undo' }) as Restored),

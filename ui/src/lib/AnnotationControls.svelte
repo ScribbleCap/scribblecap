@@ -9,7 +9,7 @@
   <div class="popover">
     <p id="annotation-help">Select an annotation, then use arrow keys to move it (Shift for 10 pixels), Delete to remove it, and Escape to deselect. Use the dimensions below to resize. Draw without a pointer using coordinates.</p>
     <ul aria-label="Annotations">{#each items as item, index (item.id)}<li>
-      <button disabled={disabled} aria-pressed={selected === item.id} onclick={() => select(item.id)}>{index + 1}. {item.shape.kind === 'freehand' ? item.shape.tool : item.shape.kind}{item.shape.kind === 'step' ? ` ${item.shape.number}` : ''}</button>
+      <button disabled={disabled} aria-pressed={selected === item.id} onclick={() => select(item.id)}>{index + 1}. {item.shape.kind === 'freehand' ? item.shape.tool : item.shape.kind}{item.shape.kind === 'step' ? ` ${item.shape.number}` : ''}{item.shape.kind === 'text' ? ` ${item.shape.style ?? 'plain'}: ${item.shape.text.slice(0, 24)}` : ''}</button>
     </li>{/each}</ul>
     <form onsubmit={(event) => { event.preventDefault(); add([x, y], [endX, endY]); }}>
       <fieldset disabled={disabled || tool === 'select'}><legend>Add with {tool}</legend>

@@ -14,17 +14,18 @@
   import UnsavedPrompt from './lib/UnsavedPrompt.svelte';
   import * as capture from './lib/capture';
   import { createDirtyTracker } from './lib/dirty';
-  import { loadCore, type Core, type Pt, type Shape, type WirePath } from './lib/core';
+  import { loadCore, type Box, type Core, type Pt, type Shape, type TextStyle, type WirePath } from './lib/core';
   import type { LoadedImage } from './lib/image-packet';
-  import { create, dragHandle, handles, topmostAt, translate, DEFAULT_STYLE, restyle, resizeShape, boxFrom, TOOL_KEYS, type Handle, type Tool } from './lib/shapes';
+  import { create, createText, dragHandle, handles, topmostAt, translate, DEFAULT_STYLE, restyle, resizeShape, boxFrom, TOOL_KEYS, type Handle, type Tool } from './lib/shapes';
   import { fitViewport, actualSize, zoomAt, panBy, MAX_ZOOM, MIN_ZOOM, type Viewport, type Size } from './lib/viewport';
 
-  interface Item { id: string; shape: Shape; paths: WirePath[] }
+  /** `box`: the core-measured area of a text element, for hit testing and its handle. */
+  interface Item { id: string; shape: Shape; paths: WirePath[]; box?: Box }
   type Gesture =
     | { kind: 'privacy'; id: number; from: Pt; to: Pt; operation: 'pixelate' | 'redact' }
     | { kind: 'pan'; id: number; x: number; y: number }
     | { kind: 'create'; id: number; element: string; tool: Exclude<Tool, 'select'>; from: Pt; sx: number; sy: number; moved: boolean }
-    | { kind: 'move'; id: number; element: string; from: Pt; original: Shape }
+    | { kind: 'move'; id: number; element: string; from: Pt; original: Shape; labels: { id: string; original: Shape }[] }
     | { kind: 'resize'; id: number; element: string; handle: Handle; original: Shape };
 
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -40,6 +41,7 @@
     { tool: 'rectangle', label: 'Rectangle', key: 'R', icon: 'M4 6h16v12H4z' },
     { tool: 'roundedRectangle', label: 'Rounded rectangle', key: 'U', icon: 'M8 6h8a4 4 0 014 4v4a4 4 0 01-4 4H8a4 4 0 01-4-4v-4a4 4 0 014-4z' },
     { tool: 'ellipse', label: 'Ellipse', key: 'O', icon: 'M12 6c4.4 0 8 2.7 8 6s-3.6 6-8 6-8-2.7-8-6 3.6-6 8-6z' },
+    { tool: 'text', label: 'Text', key: 'T', icon: 'M5 6V4h14v2M12 4v16M9 20h6' },
   ];
   /** Shape tools fold into one Shapes menu on narrow windows. */
   const SHAPES: Tool[] = ['line', 'rectangle', 'roundedRectangle', 'ellipse'];
@@ -83,6 +85,10 @@
   let tool = $state<Tool>('arrow');
   let style = $state({ ...DEFAULT_STYLE });
   let stamp = $state('signal-check');
+  let textStyle = $state<TextStyle>('plain');
+  /** The text element being typed into, and whether this edit created it. */
+  let editing = $state.raw<{ id: string; created: boolean } | null>(null);
+  let textField = $state<HTMLTextAreaElement>();
   let privacyMode = $state<'pixelate' | 'redact' | null>(null);
   let items = $state.raw<Item[]>([]);
   let selected = $state<string | null>(null);
@@ -106,7 +112,7 @@
     gesture?.kind === 'pan' ? 'grabbing'
       : spaceHeld ? 'grab'
       : gesture?.kind === 'move' || (tool === 'select' && hovering) ? 'move'
-      : tool === 'select' ? 'default' : 'crosshair');
+      : tool === 'select' ? 'default' : tool === 'text' ? 'text' : 'crosshair');
 
   /** `changed`: the loaded image is an edit of the open one (a canvas transform), not a new document. */
   async function load(action: () => Promise<LoadedImage | null>, changed = false) {
@@ -262,14 +268,20 @@
     if (busy || !core) return false;
     try {
       const paths = core.update(id, shape);
-      items = items.map(item => item.id === id ? { id, shape, paths } : item);
+      items = items.map(item => item.id === id ? { id, shape, paths, box: measure(shape) } : item);
       return true;
     } catch (cause) { report(cause); return false; }
   }
+  /** The core's layout box for text; other shapes are hit-tested on their parameters. */
+  function measure(shape: Shape): Box | undefined { return shape.kind === 'text' && core ? core.measure(shape) : undefined; }
+  function measured(list: Item[]): Item[] { return list.map(item => item.shape.kind === 'text' ? { ...item, box: measure(item.shape) } : item); }
+  /** Labels attached to an element move with it. */
+  function labelsOf(id: string) { return items.filter(item => item.shape.kind === 'text' && item.shape.attachedTo === id).map(item => ({ id: item.id, original: item.shape })); }
   function removeSelected() {
     if (busy || !core || !selected) return;
     try {
-      core.remove(selected); items = items.filter(item => item.id !== selected); selected = null;
+      // The core also removes labels attached to the element.
+      const removed = core.remove(selected); items = items.filter(item => !removed.includes(item.id)); selected = null;
       let number = 0;
       for (const item of items) if (item.shape.kind === 'step') apply(item.id, { ...item.shape, number: ++number });
     }
@@ -300,7 +312,7 @@
         if (!alive) return;
         source = rasterCanvas(next); image = next;
       }
-      ({ canUndo, canRedo } = restored); items = restored.elements;
+      ({ canUndo, canRedo } = restored); items = measured(restored.elements);
       if (direction === 'undo') tracker.undo(); else tracker.redo();
       syncDirty();
       outputStatus = direction === 'undo' && backgroundChanged
@@ -315,15 +327,61 @@
   }
   function nudge(dx: number, dy: number) {
     const item = items.find(item => item.id === selected);
-    if (item) apply(item.id, translate(item.shape, dx, dy));
+    if (!item) return;
+    apply(item.id, translate(item.shape, dx, dy));
+    for (const label of labelsOf(item.id)) apply(label.id, translate(label.original, dx, dy));
   }
-  function chooseTool(next: Tool) { if (!gesture && !busy) { privacyMode = null; tool = next; outputStatus = `${next} tool selected`; } }
+  function chooseTool(next: Tool) { if (!gesture && !busy) { finishText(); privacyMode = null; tool = next; outputStatus = `${next} tool selected`; } }
   function changeStyle(next: typeof style) {
     if (gesture || busy) return;
     style = next;
     const item = items.find(item => item.id === selected);
     if (item) { apply(item.id, restyle(item.shape, style)); commit(); }
   }
+
+  // ----- Text (M2-4) -----
+  /** Place new text at `p`, or open the text already there. Labels attach to the shape under `p`. */
+  function startText(p: Pt) {
+    if (!core || busy || gesture) return;
+    const tolerance = HIT / view.scale;
+    const existing = topmostAt(items.filter(item => item.shape.kind === 'text'), p, tolerance);
+    if (existing) { editText(existing); return; }
+    let target: string | undefined;
+    if (textStyle === 'label') {
+      target = topmostAt(items.filter(item => item.shape.kind !== 'text'), p, tolerance) ?? undefined;
+      if (!target) { outputStatus = 'Click a shape to attach a label to it.'; return; }
+    }
+    try {
+      const shape = createText(p, style, textStyle, target);
+      const added = core.add(shape);
+      items = [...items, { ...added, shape, box: measure(shape) }];
+      selected = added.id; editing = { id: added.id, created: true };
+    } catch (cause) { report(cause); }
+  }
+  function editText(id: string) { if (!busy && !gesture) { selected = id; editing = { id, created: false }; } }
+  /** End typing: empty text is removed, anything else is one undo step with its placement. */
+  function finishText() {
+    const current = editing;
+    if (!current) return;
+    editing = null;
+    const item = items.find(item => item.id === current.id);
+    if (item?.shape.kind === 'text' && !item.shape.text.trim()) { selected = item.id; removeSelected(); }
+    commit();
+    stage?.focus();
+  }
+  function typeText(text: string) {
+    const item = items.find(item => item.id === editing?.id);
+    if (item?.shape.kind !== 'text') return;
+    // Text the core cannot lay out (for example a glyph outside the bundled font) is refused and reported.
+    if (!apply(item.id, { ...item.shape, text }) && textField) textField.value = item.shape.text;
+  }
+  function textKey(event: KeyboardEvent) {
+    // The text box keeps native editing; only finishing keys leave it.
+    event.stopPropagation();
+    if (event.key === 'Escape' || (event.key === 'Enter' && (event.metaKey || event.ctrlKey))) { event.preventDefault(); finishText(); }
+  }
+  const editingItem = $derived(editing ? items.find(item => item.id === editing!.id) : undefined);
+  $effect(() => { if (editing && textField && document.activeElement !== textField) textField.focus(); });
 
   function newShape(chosen: Exclude<Tool, 'select'>, from: Pt, to: Pt): Shape {
     const shape = create(chosen, from, to, style);
@@ -333,6 +391,7 @@
   }
   function addByKeyboard(from: Pt, to: Pt) {
     if (!core || !image || busy || gesture || tool === 'select') return;
+    if (tool === 'text') { startText(to); return; }
     try {
       let shape = newShape(tool, from, to);
       if (shape.kind === 'freehand') shape = { ...shape, points: core.filterPoints(shape.points) };
@@ -364,7 +423,7 @@
     if (!item) return null;
     const bounds = stage.getBoundingClientRect();
     const sx = event.clientX - bounds.left, sy = event.clientY - bounds.top;
-    for (const { handle, at } of handles(item.shape)) {
+    for (const { handle, at } of handles(item.shape, item.box)) {
       if (Math.abs(at[0] * view.scale + view.x - sx) <= HANDLE && Math.abs(at[1] * view.scale + view.y - sy) <= HANDLE) return handle;
     }
     return null;
@@ -438,12 +497,19 @@
   }
   function down(event: PointerEvent) {
     if (busy || !image || !core || !event.isPrimary || (event.button !== 0 && event.button !== 1)) return;
+    // A click away from the text box only finishes typing.
+    if (editing) { event.preventDefault(); finishText(); return; }
     stage.focus(); event.preventDefault(); stage.setPointerCapture(event.pointerId);
     const id = event.pointerId;
     if (event.button === 1 || spaceHeld) { gesture = { kind: 'pan', id, x: event.clientX, y: event.clientY }; return; }
     const p = toImage(event);
     if (privacyMode) { gesture = { kind: 'privacy', id, from: p, to: p, operation: privacyMode }; return; }
     const handle = handleAt(event);
+    // With Text, a click places or edits text; only a selected text's own wrap handle is dragged.
+    if (tool === 'text' && event.button === 0 && !(handle && items.find(item => item.id === selected)?.shape.kind === 'text')) {
+      if (stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
+      startText(p); return;
+    }
     if (handle && selected) {
       gesture = { kind: 'resize', id, element: selected, handle, original: items.find(item => item.id === selected)!.shape };
       return;
@@ -452,7 +518,7 @@
       const hit = topmostAt(items, p, HIT / view.scale);
       selected = hit;
       gesture = hit
-        ? { kind: 'move', id, element: hit, from: p, original: items.find(item => item.id === hit)!.shape }
+        ? { kind: 'move', id, element: hit, from: p, original: items.find(item => item.id === hit)!.shape, labels: labelsOf(hit) }
         : { kind: 'pan', id, x: event.clientX, y: event.clientY };
       return;
     }
@@ -481,7 +547,11 @@
       gesture = { ...g, moved: true };
       const current = items.find(item => item.id === g.element)?.shape;
       apply(g.element, current?.kind === 'freehand' && current.points.length >= 8192 ? current : current?.kind === 'freehand' ? { ...current, points: [...current.points, p] } : newShape(g.tool, g.from, p));
-    } else if (g.kind === 'move') apply(g.element, translate(g.original, p[0] - g.from[0], p[1] - g.from[1]));
+    } else if (g.kind === 'move') {
+      const dx = p[0] - g.from[0], dy = p[1] - g.from[1];
+      apply(g.element, translate(g.original, dx, dy));
+      for (const label of g.labels) apply(label.id, translate(label.original, dx, dy));
+    }
     else apply(g.element, dragHandle(g.original, g.handle, p));
   }
   function up(event: PointerEvent) {
@@ -491,7 +561,7 @@
     if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
     if (event.type === 'pointercancel' || event.type === 'lostpointercapture') {
       if (g.kind === 'create') removeSelected();
-      else if (g.kind === 'move' || g.kind === 'resize') apply(g.element, g.original);
+      else if (g.kind === 'move' || g.kind === 'resize') { apply(g.element, g.original); if (g.kind === 'move') for (const label of g.labels) apply(label.id, label.original); }
       return;
     }
     if (g.kind === 'privacy' && image) {
@@ -508,6 +578,14 @@
       if (item?.shape.kind === 'freehand') apply(item.id, { ...item.shape, points: core.filterPoints(item.shape.points) });
     }
     if (g.kind !== 'pan') commit();
+  }
+
+  function onDoubleClick(event: MouseEvent) {
+    if (tool !== 'select' || !image || editing) return;
+    const bounds = stage.getBoundingClientRect();
+    const p: Pt = [(event.clientX - bounds.left - view.x) / view.scale, (event.clientY - bounds.top - view.y) / view.scale];
+    const hit = topmostAt(items.filter(item => item.shape.kind === 'text'), p, HIT / view.scale);
+    if (hit) editText(hit);
   }
 
   onMount(() => {
@@ -634,7 +712,7 @@
     // Annotations, clipped to the image like the flat export.
     context.save();
     context.beginPath(); context.rect(0, 0, source.width, source.height); context.clip();
-    for (const item of items) for (const path of item.paths) paint(context, path);
+    for (const item of items) if (item.id !== editing?.id) for (const path of item.paths) paint(context, path);
     context.restore();
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.strokeStyle = token('--image-edge', 'rgba(0,0,0,.18)'); context.lineWidth = 1 / ratio;
@@ -647,10 +725,10 @@
       context.strokeStyle = token('--accent', '#0a64d8'); context.lineWidth = 2; context.strokeRect(x * view.scale + view.x,y * view.scale + view.y,w * view.scale,h * view.scale);
     }
     const chosen = items.find(item => item.id === selected);
-    if (chosen && gesture?.kind !== 'create') {
+    if (chosen && gesture?.kind !== 'create' && !editing) {
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.lineWidth = 1.5; context.strokeStyle = token('--accent', '#0a64d8'); context.fillStyle = '#fff';
-      for (const { at } of handles(chosen.shape)) {
+      for (const { at } of handles(chosen.shape, chosen.box)) {
         const x = at[0] * view.scale + view.x, y = at[1] * view.scale + view.y;
         context.fillRect(x - 4, y - 4, 8, 8); context.strokeRect(x - 4, y - 4, 8, 8);
       }
@@ -699,7 +777,7 @@
       </div>
       <label class="compact-tools">Tool <select value={privacyMode ?? tool} disabled={!image || busy} onchange={(event) => { const v = event.currentTarget.value; if (v === 'pixelate' || v === 'redact') { if (!gesture) { privacyMode = v; selected = null; } } else chooseTool(v as Tool); }}>{#each TOOLS as t (t.tool)}<option value={t.tool}>{t.label} ({t.key})</option>{/each}{#each PRIVACY_TOOLS as p (p.mode)}<option value={p.mode} disabled={!bridge.desktop}>{p.label} ({p.key})</option>{/each}</select></label>
       <StyleControls {style} disabled={!image || busy || !!gesture} change={changeStyle}>
-        {#snippet extra()}{#if tool === 'stamp'}<label class="stamp-choice">Stamp artwork <select bind:value={stamp}><option value="signal-check">Signal check</option><option value="signal-alert">Signal alert</option><option value="signal-spark">Signal spark</option></select></label>{/if}{/snippet}
+        {#snippet extra()}{#if tool === 'text'}<label class="text-style-choice">Text style <select bind:value={textStyle}><option value="plain">Plain</option><option value="bubble">Speech bubble</option><option value="label">Label on a shape</option></select></label>{/if}{#if tool === 'stamp'}<label class="stamp-choice">Stamp artwork <select bind:value={stamp}><option value="signal-check">Signal check</option><option value="signal-alert">Signal alert</option><option value="signal-spark">Signal spark</option></select></label>{/if}{/snippet}
       </StyleControls>
       <details class="more-actions">
         <summary aria-label="More: canvas, annotations and privacy" title="More">⋯</summary>
@@ -722,8 +800,17 @@
   {#if error}<div class="error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label="Dismiss error">×</button></div>{/if}
   <div class="workspace">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (The viewport is focusable for keyboard editing and panning; toolbar buttons provide zoom.) -->
-    <div class="viewport" bind:this={stage} role="region" aria-label="Image viewport" aria-describedby="viewport-help annotation-help" tabindex="0" style:cursor={image ? cursor : undefined} onwheel={onWheel} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onlostpointercapture={up} onpointerleave={() => hovering = false}>
+    <div class="viewport" bind:this={stage} role="region" aria-label="Image viewport" aria-describedby="viewport-help annotation-help" tabindex="0" style:cursor={image ? cursor : undefined} onwheel={onWheel} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onlostpointercapture={up} onpointerleave={() => hovering = false} ondblclick={onDoubleClick}>
       {#if image}<canvas bind:this={canvas} aria-label={`${image.name}, ${image.width} by ${image.height} pixels`}></canvas>
+        {#if editingItem?.shape.kind === 'text'}
+          {@const t = editingItem.shape}
+          {@const box = editingItem.box ?? [t.origin[0], t.origin[1], t.fontSize, t.fontSize * 1.4]}
+          <textarea bind:this={textField} class="text-entry" class:bubble={t.style === 'bubble'} class:wrapped={t.wrapWidth !== undefined} aria-label={t.style === 'label' ? 'Label text' : 'Annotation text'} placeholder="Type" spellcheck="true"
+            style:left={`${t.origin[0] * view.scale + view.x}px`} style:top={`${t.origin[1] * view.scale + view.y}px`}
+            style:font-size={`${t.fontSize * view.scale}px`} style:color={t.color}
+            style:width={`${Math.max(box[2] * view.scale, t.fontSize * view.scale) + t.fontSize * view.scale}px`} style:height={`${Math.max(box[3], t.fontSize * 1.4) * view.scale}px`}
+            value={t.text} oninput={(event) => typeText(event.currentTarget.value)} onkeydown={textKey} onkeyup={(event) => event.stopPropagation()} onblur={finishText} onpointerdown={(event) => event.stopPropagation()}></textarea>
+        {/if}
       {:else}
         <div class="empty-state">
           <div class="empty-art" aria-hidden="true"><svg width="104" height="92" viewBox="0 0 104 92"><path d="M20 32V13h20M64 13h20v19M84 60v19H64M40 79H20V60" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M35 59 67 32M52 33l17-3-4 18" fill="none" stroke="var(--mark)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -784,5 +871,9 @@
   .share-actions > div { position: absolute; top: 100%; right: 0; z-index: 5; display: grid; gap: .4rem; min-width: 9rem; padding: .5rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; }
   .output-status { position: absolute; z-index: 4; bottom: 1rem; left: 1rem; max-width: calc(100% - 2rem); background: var(--surface); padding: .4rem .7rem; border-radius: .4rem; }
   .drag-out { position: absolute; z-index: 3; display: flex; align-items: center; gap: .4rem; padding: .2rem .5rem; cursor: grab; box-shadow: 0 2px 10px #0003; }
+  /* Typing happens in a native text box over the canvas; the core paints the result when typing ends. */
+  .text-entry { position: absolute; z-index: 2; margin: 0; padding: 0; border: 1px dashed var(--accent); outline: none; resize: none; overflow: hidden; background: rgba(255,255,255,.85); font-family: 'Noto Sans', system-ui, sans-serif; line-height: 1.362; white-space: pre; }
+  .text-entry.bubble { border-radius: .3em; }
+  .text-entry.wrapped { white-space: pre-wrap; }
   .drag-out img { width: 40px; height: 28px; object-fit: contain; }
 </style>

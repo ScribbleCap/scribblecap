@@ -3,7 +3,7 @@
 //! Safe Rust with no WebAssembly specifics, so it is tested natively. The protocol
 //! is documented in `docs/editor.md`.
 
-use scribblecap_core::geometry::{PaintStyle, shape_paths};
+use scribblecap_core::geometry::{PaintStyle, shape_paths, text_bounds};
 use scribblecap_core::{Document, Element, ElementId, History, Shape, Size};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -26,8 +26,10 @@ enum Request {
     Add { shape: Shape },
     /// Replace an element's shape, keeping its id and stacking position.
     Update { id: ElementId, shape: Shape },
-    /// Delete an element.
+    /// Delete an element and any labels attached to it; responds with the removed ids.
     Remove { id: ElementId },
+    /// The `[x, y, width, height]` a text shape covers, from the core's layout.
+    Measure { shape: Shape },
     /// Paths for every element, bottom-most first.
     Paint,
     FilterPoints {
@@ -136,9 +138,24 @@ impl Editor {
                 Ok(json!({ "paths": paths }))
             }
             Request::Remove { id } => {
-                let index = index_of(&self.document, &id)?;
-                self.document.elements.remove(index);
-                Ok(Value::Null)
+                index_of(&self.document, &id)?;
+                let mut removed = Vec::new();
+                self.document.elements.retain(|e| {
+                    let label =
+                        matches!(&e.shape, Shape::Text(t) if t.attached_to.as_ref() == Some(&id));
+                    if e.id == id || label {
+                        removed.push(e.id.clone());
+                    }
+                    e.id != id && !label
+                });
+                Ok(json!(removed))
+            }
+            Request::Measure { shape } => {
+                let Shape::Text(text) = shape else {
+                    return Err("only text shapes can be measured".into());
+                };
+                let r = text_bounds(&text).map_err(|e| e.to_string())?;
+                Ok(json!([r.x, r.y, r.width, r.height]))
             }
             Request::Paint => {
                 let mut out = Vec::with_capacity(self.document.elements.len());
@@ -426,5 +443,51 @@ mod tests {
         ok(&mut editor, json!({ "op": "remove", "id": "el-1" }));
         let again = ok(&mut editor, json!({ "op": "add", "shape": arrow() }));
         assert_eq!(again["id"], "el-2");
+    }
+
+    fn label(target: &str) -> Value {
+        json!({ "kind": "text", "style": "label", "attachedTo": target, "origin": [20, 20], "text": "Here", "color": "#e5194a", "fontSize": 24 })
+    }
+
+    #[test]
+    fn removing_a_shape_removes_its_labels() {
+        let mut editor = Editor::default();
+        ok(&mut editor, json!({ "op": "reset", "canvas": [200, 100] }));
+        ok(&mut editor, json!({ "op": "add", "shape": arrow() }));
+        ok(&mut editor, json!({ "op": "add", "shape": arrow() }));
+        ok(&mut editor, json!({ "op": "add", "shape": label("el-1") }));
+        ok(&mut editor, json!({ "op": "add", "shape": label("el-2") }));
+        let removed = ok(&mut editor, json!({ "op": "remove", "id": "el-1" }));
+        assert_eq!(removed, json!(["el-1", "el-3"]));
+        let removed = ok(&mut editor, json!({ "op": "remove", "id": "el-4" }));
+        assert_eq!(
+            removed,
+            json!(["el-4"]),
+            "a label alone is removed by itself"
+        );
+        let saved = ok(&mut editor, json!({ "op": "document" }));
+        assert_eq!(
+            Document::from_json(saved.as_str().unwrap())
+                .unwrap()
+                .elements
+                .len(),
+            1
+        );
+        let bad = editor.handle(&json!({ "op": "add", "shape": label("missing") }).to_string());
+        assert!(bad.contains("error"), "{bad}");
+    }
+
+    #[test]
+    fn measure_returns_text_bounds_only() {
+        let mut editor = Editor::default();
+        let plain = json!({ "kind": "text", "origin": [10, 20], "text": "Hi", "color": "#e5194a", "fontSize": 24 });
+        let r = ok(&mut editor, json!({ "op": "measure", "shape": plain }));
+        assert_eq!((r[0].as_f64(), r[1].as_f64()), (Some(10.0), Some(20.0)));
+        assert!(r[2].as_f64().unwrap() > 10.0 && r[3].as_f64().unwrap() > 24.0);
+        assert!(
+            editor
+                .handle(&json!({ "op": "measure", "shape": arrow() }).to_string())
+                .contains("error")
+        );
     }
 }

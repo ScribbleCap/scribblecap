@@ -283,6 +283,91 @@ describe('annotation tools', () => {
     const doc = JSON.parse(vi.mocked(bridge.copyImage).mock.calls.at(-1)![1]);
     expect(doc.elements[0].stamp).toBe('signal-check');
   });
+  const textDoc = async () => {
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy image' }));
+    return JSON.parse(vi.mocked(bridge.copyImage).mock.calls.at(-1)![1]);
+  };
+  const click = async (target: HTMLElement, at: [number, number]) => {
+    await fireEvent.pointerDown(target, { pointerId: 1, button: 0, isPrimary: true, clientX: at[0], clientY: at[1] });
+    await fireEvent.pointerUp(target, { pointerId: 1 });
+  };
+  it('types multi-line plain text as one undo step and removes empty text', async () => {
+    const viewport = await openBig();
+    await fireEvent.keyDown(window, { key: 't' });
+    expect(pressed()).toEqual(['Text']);
+    await click(viewport, [220, 230]);
+    const field = await screen.findByRole('textbox', { name: 'Annotation text' });
+    await fireEvent.input(field, { target: { value: 'Look\nhere' } });
+    // Tool keys and Delete are ordinary typing inside the text box.
+    await fireEvent.keyDown(field, { key: 'r' });
+    await fireEvent.keyDown(field, { key: 'Backspace' });
+    expect(pressed()).toEqual(['Text']);
+    expect(screen.getByText('Annotations (1)')).toBeTruthy();
+    await fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('textbox', { name: 'Annotation text' })).toBeNull();
+    const doc = await textDoc();
+    expect(doc.elements[0]).toMatchObject({ kind: 'text', text: 'Look\nhere', origin: [20, 30], color: '#E5194AFF', fontSize: 24 });
+    expect(doc.elements[0].style).toBeUndefined();
+    // An empty text box leaves nothing behind and adds no undo step.
+    await click(viewport, [400, 350]);
+    await fireEvent.keyDown(await screen.findByRole('textbox', { name: 'Annotation text' }), { key: 'Escape' });
+    expect(screen.getByText('Annotations (1)')).toBeTruthy();
+    await fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect(screen.getByText('Annotations (0)')).toBeTruthy();
+  });
+  it('edits existing text by clicking it with Text or double-clicking it with Select', async () => {
+    const viewport = await openBig();
+    await fireEvent.keyDown(window, { key: 't' });
+    await click(viewport, [220, 230]);
+    await fireEvent.input(await screen.findByRole('textbox', { name: 'Annotation text' }), { target: { value: 'One' } });
+    await click(viewport, [500, 350]); // a click elsewhere only finishes typing
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('Annotations (1)')).toBeTruthy();
+    await click(viewport, [225, 240]);
+    const field = await screen.findByRole('textbox', { name: 'Annotation text' });
+    expect((field as HTMLTextAreaElement).value).toBe('One');
+    await fireEvent.input(field, { target: { value: 'Two' } });
+    await fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    await fireEvent.keyDown(window, { key: 'v' });
+    await fireEvent.dblClick(viewport, { clientX: 225, clientY: 240 });
+    await fireEvent.input(await screen.findByRole('textbox', { name: 'Annotation text' }), { target: { value: 'Three' } });
+    await fireEvent.blur(screen.getByRole('textbox', { name: 'Annotation text' }));
+    expect((await textDoc()).elements.map((e: { text: string }) => e.text)).toEqual(['Three']);
+    await fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect((await textDoc()).elements[0].text).toBe('Two');
+  });
+  it('places speech bubbles and labels that move and delete with their shape', async () => {
+    const viewport = await openBig();
+    await fireEvent.keyDown(window, { key: 't' });
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Text style' }), { target: { value: 'bubble' } });
+    await click(viewport, [220, 300]);
+    await fireEvent.input(await screen.findByRole('textbox', { name: 'Annotation text' }), { target: { value: 'Hi' } });
+    await fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    // A label needs a shape under the pointer.
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Text style' }), { target: { value: 'label' } });
+    await click(viewport, [500, 250]);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('Click a shape to attach a label to it.')).toBeTruthy();
+    await fireEvent.keyDown(window, { key: 'r' });
+    await drag(viewport, [400, 220], [480, 280]);
+    await fireEvent.keyDown(window, { key: 't' });
+    await click(viewport, [400, 250]);
+    await fireEvent.input(await screen.findByRole('textbox', { name: 'Label text' }), { target: { value: 'Box' } });
+    await fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    let doc = await textDoc();
+    expect(doc.elements.map((e: { kind: string; style?: string }) => e.style ?? e.kind)).toEqual(['bubble', 'rectangle', 'label']);
+    expect(doc.elements[2]).toMatchObject({ attachedTo: doc.elements[1].id, origin: [200, 50] });
+    // Moving the rectangle carries its label; deleting it removes the label too.
+    await fireEvent.keyDown(window, { key: 'v' });
+    await drag(viewport, [400, 230], [410, 250]);
+    doc = await textDoc();
+    expect(doc.elements[1].rect).toMatchObject({ x: 210, y: 40 });
+    expect(doc.elements[2].origin).toEqual([210, 70]);
+    await fireEvent.keyDown(viewport, { key: 'Delete' });
+    expect((await textDoc()).elements.map((e: { kind: string }) => e.kind)).toEqual(['text']);
+    await fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect((await textDoc()).elements).toHaveLength(3);
+  });
   it('keeps annotations editable across background privacy edits, undo and redo', async () => {
     const viewport = await openBig();
     await drag(viewport,[220,220],[300,280]);

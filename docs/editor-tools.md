@@ -10,6 +10,36 @@ Marker uses opaque RGB and the base width. Each stroke is one undo step. Cancell
 pointer gestures discard the new stroke or restore the shape being moved/resized.
 Strokes can be selected and moved; resize them with the numeric annotation controls.
 
+## Text (M2-4)
+
+T selects Text. Click to place a text box and type; Enter starts a new line.
+Escape, ⌘/Ctrl+Enter or a click elsewhere finishes typing. Text left empty is
+removed and adds no undo step; otherwise placing and typing are one step.
+Click existing text with the Text tool, or double-click it with Select, to edit it.
+While typing, tool keys, Delete and the undo shortcuts edit the text, not the canvas.
+
+The Text style choice in Colour and size picks the style for new text:
+
+- **Plain**: outlined text (the default; `style` is omitted from the file).
+- **Speech bubble**: text in a filled bubble with a pointer.
+- **Label on a shape**: click a shape (not text) to attach the label to it. The label
+  moves with the shape when it is dragged or nudged and is deleted with it. Clicking
+  empty space with Label shows a hint and creates nothing. A label can still be
+  moved on its own.
+
+Font size is four times the base width (6 px gives 24 px text). Colour and size
+changes apply to selected text like other annotations. Selected text has one
+handle on its right edge that sets the wrapping width (at least one em); the
+numeric Resize selection sets it by width. The core lays out and paints text with
+the bundled Noto Sans ([decision 0009](decisions/0009-text-rendering.md)); hit
+testing and the handle use the core's measured box (`measure` in
+[editor.md](editor.md#core-protocol)). Text with a glyph outside the bundled font is
+refused with an error and the previous text is kept.
+
+The typing box is a native text area over the canvas using the system font, so its
+line breaks can differ slightly from the finished text, which the core paints when
+typing ends.
+
 ## Destructive privacy (M2-8)
 
 P selects Pixelate, X selects Redact; drag a rectangular background region to apply.
@@ -45,7 +75,7 @@ Changing a style updates the selected annotation with an undo step and sets the
 style for new annotations. Stamps have fixed artwork colours and accept size edits.
 
 Every tool has a unique key: V select, A arrow, L line, R rectangle, U rounded
-rectangle, O ellipse, M marker, H highlighter, P pixelate, X redact, S stamp, N step.
+rectangle, O ellipse, T text, M marker, H highlighter, P pixelate, X redact, S stamp, N step.
 Native File, Edit, View and Window menus expose file actions, undo/redo and zoom;
 macOS also has its application menu. Menu accelerators use the platform modifier.
 Text inputs retain native text editing rather than triggering canvas operations.
@@ -64,7 +94,7 @@ Annotations exposes an ordered list of named annotations, keyboard selection and
 numeric creation/resizing. Choosing an item returns focus to the viewport, where
 arrow keys move it (Shift for ten pixels), Delete removes it and Escape deselects.
 Creation accepts start/end coordinates; marker/highlighter create a two-point stroke.
-Stamp/step placement uses the end point. Circular annotations resize by width.
+Stamp/step placement uses the end point; Text opens a text box at the end point. Circular annotations resize by width.
 Privacy's numeric form provides the same operation without pointer dragging.
 Escape in any popover closes it and returns focus to its summary. Space/Enter on
 buttons keep normal activation. Live regions announce edits, selection and counts;
