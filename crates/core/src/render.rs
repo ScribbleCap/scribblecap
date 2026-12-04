@@ -275,7 +275,7 @@ fn coordinate(value: f64) -> Option<f32> {
     value.is_finite().then_some(value)
 }
 
-fn skia_path(path: &Path) -> Result<Option<tiny_skia::Path>, ()> {
+pub(crate) fn skia_path(path: &Path) -> Result<Option<tiny_skia::Path>, ()> {
     if path.is_empty() {
         return Ok(None);
     }

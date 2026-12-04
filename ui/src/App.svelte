@@ -9,6 +9,7 @@
   import PrivacyControls from './lib/PrivacyControls.svelte';
   import StyleControls from './lib/StyleControls.svelte';
   import CanvasControls from './lib/CanvasControls.svelte';
+  import { transformImage, type CanvasTransform } from './lib/canvas-transform';
   import CaptureMenu from './lib/CaptureMenu.svelte';
   import SettingsPanel from './lib/SettingsPanel.svelte';
   import UnsavedPrompt from './lib/UnsavedPrompt.svelte';
@@ -111,19 +112,50 @@
   let prompt = $state.raw<((choice: 'save' | 'discard' | 'cancel') => void) | null>(null);
   let settingsOpen = $state(false);
   let quitting = false;
-  const modal = $derived(!!prompt || settingsOpen);
+  let canvasDialog = $state(false);
+  const modal = $derived(!!prompt || settingsOpen || canvasDialog);
   const syncDirty = () => { dirty = tracker.dirty; };
   const paths2d = new WeakMap<WirePath, Path2D>();
   const zoomLabel = $derived(view.scale * 100 < 1 ? `${(view.scale * 100).toPrecision(2)}%` : `${Math.round(view.scale * 100)}%`);
-  const transformSource = $derived(image && items.length ? { ...image, editable: true } : image);
+  let clipped = $state({ hidden: 0, partial: 0 });
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Session cache is read imperatively, not rendered.
+  const browserBackgrounds = new Map<number, LoadedImage>();
+  let nextBrowserRevision = 0;
+  function updateClipping() { if (core) { const report = core.clipping(); clipped = { hidden: report.hidden.length, partial: report.partial.length }; } }
+  function previewCanvas(request: CanvasTransform) { if (!core) throw new Error('Open an image first.'); return core.previewCanvas(request).report; }
+  async function transformCanvas(request: CanvasTransform) {
+    if (!core || !image || busy || gesture || image.editable) return;
+    finishText();
+    const current = image, previous = current.privacyRevision ?? 0;
+    busy = true; error = '';
+    let nativeChanged = false;
+    try {
+      const prepared = core.previewCanvas(request);
+      const nextItems = measured(prepared.elements ?? []);
+      let next = await transformImage(current, request, core.document());
+      nativeChanged = bridge.desktop;
+      if (!alive) { if (nativeChanged) await bridge.restorePrivacy(previous); return; }
+      const nextSource = rasterCanvas(next);
+      if (!bridge.desktop && !prepared.wouldChange && next.pixels.length === current.pixels.length && next.pixels.every((value, i) => value === current.pixels[i])) { outputStatus = 'Canvas unchanged.'; return; }
+      if (!bridge.desktop) { next = { ...next, privacyRevision: ++nextBrowserRevision }; }
+      const state = core.applyCanvas(request, next.privacyRevision!);
+      if (!bridge.desktop) { browserBackgrounds.set(previous, current); browserBackgrounds.set(next.privacyRevision!, next); }
+      source = nextSource; image = next; items = nextItems;
+      ({ canUndo, canRedo } = state);
+      if (state.changed) { tracker.step(); syncDirty(); }
+      if (!items.some(item => item.id === selected)) selected = null;
+      view = fitViewport(next, area); fitted = true; updateClipping();
+      outputStatus = state.changed ? 'Canvas transformed. Undo restores the image and annotations.' : 'Canvas unchanged.';
+    } catch (cause) { if (nativeChanged) await bridge.restorePrivacy(previous).catch(report); report(cause); }
+    finally { if (alive) busy = false; }
+  }
   const cursor = $derived(
     gesture?.kind === 'pan' ? 'grabbing'
       : spaceHeld ? 'grab'
       : gesture?.kind === 'move' || (tool === 'select' && hovering) ? 'move'
       : tool === 'select' ? 'default' : tool === 'text' ? 'text' : 'crosshair');
 
-  /** `changed`: the loaded image is an edit of the open one (a canvas transform), not a new document. */
-  async function load(action: () => Promise<LoadedImage | null>, changed = false) {
+  async function load(action: () => Promise<LoadedImage | null>) {
     if (busy) return;
     busy = true; error = '';
     try {
@@ -136,8 +168,9 @@
       if (!context) throw new Error('The image canvas could not be created.');
       context.putImageData(new ImageData(next.pixels, next.width, next.height), 0, 0);
       core.reset(next.width, next.height);
+      browserBackgrounds.clear(); nextBrowserRevision = 0; clipped = { hidden: 0, partial: 0 };
       items = []; selected = null; gesture = null; canUndo = false; canRedo = false;
-      tracker.reset(); if (changed) tracker.changed(); syncDirty();
+      tracker.reset(); syncDirty();
       source = nextSource; image = next;
       view = fitViewport(next, area); fitted = true;
       document.title = `${next.name} — ScribbleCap`;
@@ -301,7 +334,7 @@
     try {
       const result = core.commit();
       ({ canUndo, canRedo } = result);
-      if (result.changed) { tracker.step(); syncDirty(); }
+      if (result.changed) { tracker.step(); syncDirty(); updateClipping(); }
     } catch (cause) { report(cause); }
   }
   async function travel(direction: 'undo' | 'redo') {
@@ -314,13 +347,18 @@
       const restored = direction === 'undo' ? core.undo() : core.redo();
       changed = !!restored.elements;
       if (!restored.elements) return;
+      let next = image;
       if (restored.backgroundRevision !== (image.privacyRevision ?? 0)) {
-        const next = await bridge.restorePrivacy(restored.backgroundRevision);
+        next = bridge.desktop ? await bridge.restorePrivacy(restored.backgroundRevision) : browserBackgrounds.get(restored.backgroundRevision)!;
         backgroundChanged = true;
+        if (!next) throw new Error('That background revision is unavailable.');
         if (!alive) return;
-        source = rasterCanvas(next); image = next;
       }
-      ({ canUndo, canRedo } = restored); items = measured(restored.elements);
+      const nextSource = backgroundChanged ? rasterCanvas(next) : source;
+      const nextItems = measured(restored.elements);
+      source = nextSource; image = next;
+      if (backgroundChanged) { view = fitViewport(next, area); fitted = true; }
+      ({ canUndo, canRedo } = restored); items = nextItems; updateClipping();
       if (direction === 'undo') tracker.undo(); else tracker.redo();
       syncDirty();
       outputStatus = direction === 'undo' && backgroundChanged
@@ -328,7 +366,7 @@
         : `${direction === 'undo' ? 'Undid' : 'Redid'} edit. ${items.length} annotations`;
       if (!items.some(item => item.id === selected)) selected = null;
     } catch (cause) {
-      if (backgroundChanged) await bridge.restorePrivacy(previousRevision).catch(report);
+      if (backgroundChanged && bridge.desktop) await bridge.restorePrivacy(previousRevision).catch(report);
       if (changed) { const rolledBack = direction === 'undo' ? core.redo() : core.undo(); ({ canUndo,canRedo } = rolledBack); }
       report(cause);
     } finally { if (alive) busy = false; }
@@ -798,7 +836,7 @@
       <details class="more-actions">
         <summary aria-label="More: canvas, annotations and privacy" title="More">⋯</summary>
         <div class="more-panel">
-          <CanvasControls image={transformSource} {busy} load={(action) => load(action, true)} />
+          <CanvasControls {image} busy={busy || !!gesture} preview={previewCanvas} apply={transformCanvas} dialogChanged={(open) => canvasDialog = open} />
           <AnnotationControls {items} {selected} {tool} disabled={!image || busy || !!gesture} add={addByKeyboard} select={selectByKeyboard} resize={resizeByKeyboard} />
           <PrivacyControls {image} disabled={busy || !!gesture || !bridge.desktop} apply={privacyEdit} />
         </div>
@@ -813,6 +851,7 @@
     </div>
   </header>
   {#if privacyMode}<p class="privacy-notice">Drag over the area to {privacyMode}. <span>Esc to stop</span></p>{/if}
+  {#if clipped.hidden || clipped.partial}<p aria-live="polite">{clipped.hidden} hidden and {clipped.partial} partly clipped annotations remain editable and in saved files. Expand the canvas or Undo to reveal them.</p>{/if}
   {#if error}<div class="error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label="Dismiss error">×</button></div>{/if}
   <div class="workspace">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (The viewport is focusable for keyboard editing and panning; toolbar buttons provide zoom.) -->

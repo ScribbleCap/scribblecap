@@ -15,15 +15,38 @@ Quarter turns and flips preserve every channel exactly, including transparent RG
 Resize uses nearest-neighbour sampling, preserving screenshot edges and avoiding
 alpha interpolation fringes. The browser development preview uses Canvas 2D.
 
-This implements raster-only transforms within the editor. Controls are disabled
-when annotations are present or imported editable metadata exists. M2-7 remains open for
-integration with editable annotations and M2-6 history: annotations must remain
-editable and undo must retain the previous resource. The current document schema
-cannot represent rotated/reflected text or badge artwork; that needs an explicit
-format decision before implementing document-wide transformations. Images with embedded editable annotations are blocked in both the controls and native
-transform command. No annotation flattening or schema extension is introduced here.
+Current-session annotations remain editable through every transform. Core rewrites
+existing parameters using floating-point coordinates; the schema stays version 1.
+Text, stamp motifs and step digits stay upright and readable during flips and
+quarter turns. Resize scales positions independently in each axis, and scales
+stroke widths, text font/wrap sizes and badge diameters by `sqrt(sx*sy)` to preserve
+their proportions. Expand shifts every annotation by the image offset. See
+[decision 0020](decisions/0020-canvas-transform-annotations.md) for each element's
+mapping and inverse-test tolerance.
 
-Validation: `cargo test -p scribblecap-core --test canvas --locked` covers exact
-pixel positions, inverse operations, alpha-channel preservation, invalid buffers,
-zero dimensions, overflowing bounds, and allocation limits. UI bridge tests cover
-the WebKit byte-array transport and native argument mapping.
+A crop that clips annotations opens a confirmation dialog showing wholly hidden
+and partly clipped counts. Annotations are kept by default, including those outside
+the new canvas. The unchecked **Delete hidden annotations** option removes wholly
+hidden elements and their attached labels, with the additional label count shown
+before confirmation. Partly clipped elements stay unless their target is deleted.
+A persistent notice reports retained clipped annotations; expanding or Undo can
+reveal them. Crop is not redaction: retained vectors remain in editable exports.
+
+Each successful transform is one history step containing the canvas and annotations
+plus a session background revision. Undo/Redo restores exact image pixels,
+dimensions and annotations; transforms can be interleaved with privacy edits.
+Native history shares the existing 512 MiB budget and rejects an operation before
+publishing it if exhausted. Old background pixels stay in session memory only;
+saves embed the current raster and editable annotations. Transforms clear remembered
+save targets, so Save asks for a destination. Identity operations add no history.
+
+**Imported editable PNG/JPEG/WebP files remain blocked**, in both controls and the
+native command. Supporting their embedded documents is a separate task. Flat
+images opened from disk and annotations created in the current session work.
+
+Validation covers every element type under all seven transforms, inverse geometry
+within the documented tolerance, exact pixel permutations, crop deletion/cascades,
+one-step document history, native background/privacy restoration, editable PNG
+round trips and UI history/control behavior. Golden renders in
+`crates/core/tests/golden/canvas/` cover a document with every element after each
+operation; the test writes `target/preview/canvas-transforms.png` for review.

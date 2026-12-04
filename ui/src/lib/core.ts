@@ -1,3 +1,4 @@
+import type { CanvasTransform } from './canvas-transform';
 // The core library running as WebAssembly. The document lives
 // inside the module; the UI sends JSON requests (protocol: docs/editor.md) and
 // paints the paths it gets back. No geometry is computed here.
@@ -23,9 +24,14 @@ export interface WirePath { d: string; fill?: string; stroke?: string; width?: n
 /** Undo/redo availability after a history request. */
 export interface HistoryState { canUndo: boolean; canRedo: boolean }
 /** A state restored by undo/redo: every element, bottom-most first; null if there was no step. */
-export interface Restored extends HistoryState { backgroundRevision: number; elements: { id: string; shape: Shape; paths: WirePath[] }[] | null }
+export interface Restored extends HistoryState { canvas: { width: number; height: number }; backgroundRevision: number; elements: { id: string; shape: Shape; paths: WirePath[] }[] | null }
 
+export interface ClipReport { hidden: string[]; partial: string[]; attachedLabels: string[]; visibleLabels: string[] }
+export interface CanvasState extends Restored { report: ClipReport; wouldChange: boolean; changed: boolean }
 export interface Core {
+  previewCanvas(transform: CanvasTransform): CanvasState;
+  applyCanvas(transform: CanvasTransform, revision: number): CanvasState;
+  clipping(): ClipReport;
   setBackgroundRevision(revision: number): void;
   filterPoints(points: Pt[]): Pt[];
   reset(width: number, height: number): void;
@@ -73,6 +79,9 @@ export async function createCore(bytes: BufferSource): Promise<Core> {
   }
 
   return {
+    previewCanvas: transform => restore(call({ op: 'canvasTransform', transform, revision: null }) as CanvasState) as CanvasState,
+    applyCanvas: (transform, revision) => restore(call({ op: 'canvasTransform', transform, revision }) as CanvasState) as CanvasState,
+    clipping: () => call({ op: 'clipReport' }) as ClipReport,
     setBackgroundRevision: revision => { call({ op: 'setBackgroundRevision', revision }); },
     filterPoints: points => call({ op: 'filterPoints', points }) as Pt[],
     reset: (width, height) => { call({ op: 'reset', canvas: [width, height] }); },

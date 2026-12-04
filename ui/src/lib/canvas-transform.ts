@@ -1,16 +1,14 @@
 import { pixelRequest } from './pixel-request';
 import { invoke } from '@tauri-apps/api/core';
-import { desktop } from './bridge';
-import { decodeImagePacket, MAX_IMAGE_BYTES, type LoadedImage } from './image-packet';
+import { desktop, privacyReply } from './bridge';
+import { MAX_IMAGE_BYTES, type LoadedImage } from './image-packet';
 export type CanvasOperation = 'crop' | 'resize' | 'expand' | 'clockwise' | 'counterclockwise' | 'horizontal' | 'vertical';
-export interface CanvasTransform { operation: CanvasOperation; outputWidth: number; outputHeight: number; x: number; y: number }
-export async function transformImage(image: LoadedImage, request: CanvasTransform): Promise<LoadedImage> {
+export interface CanvasTransform { operation: CanvasOperation; outputWidth: number; outputHeight: number; x: number; y: number; deleteHidden?: boolean }
+export async function transformImage(image: LoadedImage, request: CanvasTransform, documentJson: string): Promise<LoadedImage> {
   if (image.editable) throw new Error('Canvas transforms for editable annotations are not available yet.');
   if (desktop) {
-    const result = await invoke<ArrayBuffer | number[]>('shell_transform_image', pixelRequest(image, { ...request, name: image.name }));
-    const decoded = decodeImagePacket(result instanceof ArrayBuffer ? result : new Uint8Array(result).buffer);
-    if (!decoded) throw new Error('The canvas transform returned no image.');
-    return decoded;
+    const result = await invoke<ArrayBuffer | number[]>('shell_transform_image', pixelRequest(image, { ...request, name: image.name, document: documentJson, currentRevision: image.privacyRevision ?? 0 }));
+    return privacyReply(result);
   }
   // Browser development preview only. Desktop pixel transforms run in core.
   const { operation, x, y } = request;
