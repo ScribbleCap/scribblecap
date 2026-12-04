@@ -123,7 +123,7 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
 - [x] **M2-6 Undo/redo** for every operation. Snapshot history in `core`; see
   [editor.md](editor.md#undo-and-redo).
 - [~] **M2-7 Crop, resize, expand canvas, rotate/flip.** (`feat/m2-7-canvas-transforms`)
-  Annotated-transform behavior and versioning are proposed in
+  Current-session annotation transforms (imported editable files remain blocked) are proposed in
   [decision 0020](decisions/0020-canvas-transform-annotations.md); maintainer approval
   is required before implementation.
   Raster operations implemented and tested; annotation transforms and undo
