@@ -1,261 +1,252 @@
 # 0020 — Canvas transforms with editable annotations
 
-_Status: Proposed · 2026-12-04_
+_Status: Proposed · 2026-12-04 · revised after maintainer feedback_
 
 ## Context
 
 M2-7 currently transforms raster pixels only. Both the Canvas controls and the
-native command reject annotated inputs. `scribblecap/1` cannot represent rotated
-text, reflected stamp artwork or a nonuniformly scaled numbered circle without
-changing what the annotation draws.
+native command reject annotated inputs. The goal of this milestone is to transform
+the current session's annotations without flattening them, and make each transform
+one Undo step restoring the image and annotations together.
 
-The requested behavior is a whole-document transform: background and annotations
-move together, every annotation remains editable, and one Undo restores their
-previous states exactly. Core must remain independent of the UI, codecs and OS.
-The existing raster functions, document snapshot history and session-only privacy
-revisions provide the starting points; see [canvas-transforms](../canvas-transforms.md),
+The first proposal used rational per-element matrices and a version-2 format.
+The maintainer requested floating-point arithmetic, changes to element parameters,
+readable text/stamps/digits on flips, proportionate text resizing, a crop deletion
+choice and continued blocking of imported editable files. This revision replaces
+that proposal. It remains Proposed: Step 2 waits for approval of this record.
+
+References: [canvas transforms](../canvas-transforms.md),
 [editor history](../editor.md#undo-and-redo), [file format](../file-format.md),
-[architecture](../architecture.md) and [decision 0017](0017-background-privacy-session-undo.md).
+[architecture](../architecture.md), and
+[decision 0017](0017-background-privacy-session-undo.md).
 
-This record proposes behavior and a format change. It does not authorize their
-implementation until the maintainer approves it. No Accepted record is edited.
+## Options and recommendation
 
-## Options
+- A matrix on every element and a version bump are unnecessary for the selected
+  readable/upright behavior. Do not introduce fractions or general affine matrices.
+- A stored rotation on text, stamps and steps could make these rotate with the
+  image while staying unmirrored on flips. That introduces format and editor
+  complexity and makes quarter-turned text harder to read.
+- **Recommended:** update existing element parameters directly. Keep text, stamp
+  motifs and step digits upright on both flips and quarter turns; transform their
+  centers instead. Preserve text proportions during resize. This fits the existing
+  version-1 schema without a stored transform field.
 
-1. **Keep text, stamp motifs and step digits upright.** Move their anchors, swap
-   or scale their bounds, and leave their contents readable. This can avoid a
-   version bump for some operations, but does not transform the whole picture
-   faithfully. Nonuniform resizing still cannot represent stretched glyphs or
-   badge artwork in version 1. Applying a flip would affect an arrow and its
-   label differently. Not recommended for M2-7.
-2. **Add floating-point affine transforms to every element.** This preserves
-   appearance, including glyphs and artwork, but repeated resize/inverse pairs
-   can introduce rounding into persisted geometry. Exact document equality is
-   not a sound acceptance promise with that representation.
-3. **Add canonical rational affine transforms to every element, in version 2.**
-   Keep original shape parameters, compose exact transforms, and convert to
-   floating point only for painting and pointer calculations. Recommended below.
-   This adds validation and arithmetic work, but avoids changing every shape's
-   parameters after each transform and supports exact inverse geometry tests.
+This is a canvas-and-annotation layout transform, not an exact affine warp of every
+painted feature. In particular, nonuniform resize moves geometry in each axis but
+keeps text, badges and scalar-width outlines proportionate. Both renderers must
+agree on the resulting model. No new dependencies are proposed.
 
 ## Proposed decision
 
-### Coordinate mapping
+### Scope and coordinate mapping
 
-For a canvas of width `W` and height `H`, map continuous image coordinates using
-the following operations. These use canvas edges, not pixel-center indices.
-The existing raster implementation continues to use its correct pixel-index
-mapping (for example, `H - 1 - y` for a clockwise turn).
+Enable transforms for flat raster inputs with annotations created in the current
+session, including sessions with privacy edits. **Imported editable PNG/JPEG/WebP
+files remain blocked in both UI and native commands**, even after adding or removing
+annotations. Keep an explanatory message; do not flatten, strip metadata or silently
+route them through the flat-input path. Supporting imported editable files is a
+separate task. Ordinary opened raster files without editable metadata are supported.
 
-| Operation | Annotation mapping `(x, y)` | Resulting canvas |
+For a canvas of width `W` and height `H`, map continuous annotation coordinates
+using the following operations. These use canvas edges, not pixel-center indices.
+The existing raster implementation retains its pixel-index mapping (for example,
+`H - 1 - y` for a clockwise turn).
+
+| Operation | Point mapping `P(x,y)` | Resulting canvas |
 |---|---|---|
 | Crop at `(left, top)` to `(w, h)` | `(x - left, y - top)` | `w × h` |
-| Resize to `(w, h)` | `(x × w/W, y × h/H)` | `w × h` |
+| Resize to `(w, h)` | `(sx*x, sy*y)`, where `sx=w/W`, `sy=h/H` | `w × h` |
 | Expand to `(w, h)`, old image placed at `(left, top)` | `(x + left, y + top)` | `w × h` |
 | Rotate clockwise 90° | `(H - y, x)` | `H × W` |
 | Rotate counterclockwise 90° | `(y, W - x)` | `H × W` |
 | Flip horizontally | `(W - x, y)` | `W × H` |
 | Flip vertically | `(x, H - y)` | `W × H` |
 
-Crop and expansion retain their existing integer bounds checks. Raster canvas
-dimensions must be positive whole pixels within the existing image budget.
-An imported fractional canvas is rejected with an actionable error rather than
-silently rounded by this operation. Arbitrary-angle rotation and shear are out
-of scope.
+Keep integer crop/expansion bounds, positive whole-pixel canvas dimensions and the
+existing image allocation budget. Reject invalid/nonfinite results without changing
+state. No arbitrary-angle rotation, shear, rounding of element coordinates to
+pixels, or new numeric clamping is introduced.
 
-### Element behavior for every operation
+### Parameter updates, style sizes and readable anchors
 
-In this table, mapping means the entire painted geometry, including its stroke,
-receives the coordinate mapping above. Shape parameters remain in local space;
-element IDs, order, colors and attachment IDs remain unchanged.
+Use `f64` for geometry. A pure operation returns a transformed copy of the model,
+rewriting its existing parameters rather than attaching a matrix. It does not
+mutate the input before validation and history preparation succeed.
 
-| Element | Crop | Resize | Expand | Quarter-turn rotations | Horizontal/vertical flips |
+- Points and freehand samples receive `P` directly. Do not filter input samples
+  again or reverse their order. Recompute derived geometry from the updated model.
+- Rectangle/ellipse bounds come from mapping their four corners and taking the
+  normalized axis-aligned bounds. Quarter turns swap width and height; flips do not
+  introduce negative dimensions. Endpoint identities on arrows/lines stay unchanged.
+- On resize, scalar sizes use `s = sqrt(sx*sy)`: stroke/arrow widths, corner radii,
+  font sizes, optional text wrap widths and stamp/step diameters. Thus a uniform
+  resize scales them conventionally; a nonuniform resize keeps their proportions
+  instead of stretching glyphs or turning badges into ellipses. The reciprocal
+  resize has reciprocal `s`, unlike choosing `min(sx,sy)`, which would shrink text
+  repeatedly in a resize/inverse pair. Use a numerically safe equivalent calculation
+  and reject invalid results rather than clamping them.
+- Crop, expand, flip and quarter turns leave scalar sizes unchanged. A rounded
+  rectangle's stored radius is not clamped to its new bounds: existing rendering
+  may limit the visible radius, but must not rewrite the parameter and lose it.
+- **Text anchor:** use the center of the measured bounds, including bubble/label
+  decorations. Measure the old center, map it through `P`, update font/wrap sizes
+  if resizing, then translate `origin` so the newly measured center equals that
+  mapped center. Plain, bubble and label text remain upright and unmirrored.
+  Scale font size and wrap width together, preserving the current wrapping policy
+  and proportions rather than fitting text into the independently scaled image box.
+  Regenerate bubble/label decorations using the existing layout rules; fixed padding
+  and pointer constants remain unchanged because version 1 has no fields for them.
+- Stamp and step anchors are their stored centers, mapped through `P`. Badge/motif
+  and digit orientation stay unchanged. For a stamp tail, preserve its attachment
+  direction: clockwise adds 90°, counterclockwise subtracts 90°, horizontal flip
+  uses `180-angle`, and vertical flip uses `-angle`. Resize leaves its direction
+  unchanged, consistent with keeping the stamp's artwork proportionate. Do not
+  normalize the stored angle after each operation; equivalent angles can be
+  normalized for painting without damaging inverse parameter comparisons.
+
+These choices may leave an upright text box partly outside a rotated or resized
+canvas. Preserve its geometry; report clipped annotations through the same accessible
+notice used after crop. Do not silently shrink, relocate or remove it to fit.
+
+### Every element type and transform
+
+In the table, `P`, scalar scale `s` and text-center anchoring mean the rules above.
+All retained IDs, colors, element order, text content, font choice, alignment and
+attachment IDs remain unchanged.
+
+| Element | Crop | Resize | Expand | Quarter turns | Horizontal/vertical flips |
 |---|---|---|---|---|---|
-| Arrow | Translate and clip drawing | Scale endpoints, head and shaft together | Translate | Rotate complete arrow; preserve head-at-start meaning | Reflect complete arrow; preserve endpoint identities |
-| Line | Translate and clip drawing | Scale complete stroked line | Translate | Rotate complete stroke | Reflect complete stroke |
-| Rectangle / rounded rectangle | Translate and clip drawing | Scale bounds, outline and corner geometry | Translate | Rotate complete shape | Reflect complete shape |
-| Ellipse | Translate and clip drawing | Scale outline and fill, possibly into a differently proportioned ellipse | Translate | Rotate complete shape | Reflect complete shape |
-| Marker / highlighter | Translate and clip drawing | Scale already-derived curve and stroke together; retain filtered local samples | Translate | Rotate curve and stroke | Reflect curve and stroke; preserve sample order |
-| Plain text | Translate and clip drawing | Scale glyphs, outline and layout box without reflow | Translate | Rotate glyphs and box | Mirror glyphs and box |
-| Bubble text | Translate and clip drawing | Scale glyphs, bubble, padding and pointer together without reflow | Translate | Rotate entire bubble | Mirror entire bubble |
-| Attached label | Translate label and target together; retain attachment even if clipped | Scale label and target together without reflow | Translate label and target together | Rotate label with target | Mirror label with target |
-| Stamp, including legacy/unknown identifiers and optional tail | Translate and clip drawing | Scale motif, badge and tail together; nonuniform resize can make the badge elliptical | Translate | Rotate motif, badge and tail | Mirror motif, badge and tail |
-| Step counter | Translate and clip drawing; do not delete or renumber | Scale digit and circle together; nonuniform resize can make the circle elliptical | Translate | Rotate digit and circle | Mirror digit and circle; number value stays the same |
-| Privacy edits | Crop the current sanitized background pixels | Resize the current sanitized pixels | Place sanitized pixels on transparent canvas | Rotate sanitized pixels | Reflect sanitized pixels |
+| Arrow | Translate endpoints; clip rendering | Map endpoints, scale arrow width by `s` | Translate endpoints | Rotate endpoints; regenerate head/shaft | Reflect endpoints; retain head-at-start meaning |
+| Line | Translate endpoints; clip rendering | Map endpoints, scale width by `s` | Translate endpoints | Rotate endpoints | Reflect endpoints |
+| Rectangle / rounded rectangle | Translate bounds; clip rendering | Map bounds; scale outline/radius by `s` | Translate bounds | Rotate bounds; swap extents | Reflect bounds; retain outline/radius |
+| Ellipse | Translate bounds; clip rendering | Map bounds; scale outline by `s` | Translate bounds | Rotate bounds; swap extents | Reflect bounds |
+| Marker / highlighter | Translate samples; clip rendering | Map samples; scale width by `s`; preserve alpha | Translate samples | Rotate samples | Reflect samples; retain sample order |
+| Plain text | Translate measured center; clip rendering | Map center; scale font/wrap by `s`; retain proportions | Translate measured center | Rotate center only; text upright | Reflect center only; glyphs readable |
+| Bubble text | Translate center; clip rendering | Map center; scale font/wrap by `s`; regenerate bubble with existing padding/pointer rules | Translate center | Rotate center; whole bubble stays upright | Reflect center; glyphs/bubble stay upright |
+| Attached label | Translate center and target once each | Map center and target; proportionate text | Translate center and target once each | Rotate anchors; label upright | Reflect anchors; label readable |
+| Stamp, including legacy/unknown identifiers | Translate center; clip rendering | Map center; scale diameter by `s`; motif stays proportionate | Translate center | Rotate center and tail direction; motif upright | Reflect center and tail direction; motif unmirrored |
+| Step counter | Translate center; clip rendering | Map center; scale diameter by `s`; circle remains round | Translate center | Rotate center; digit upright | Reflect center; digit readable |
+| Privacy edits | Crop current sanitized pixels | Resize current sanitized pixels | Place current pixels on transparent canvas | Rotate current sanitized pixels | Reflect current sanitized pixels |
 
-Privacy edits remain burned-in pixels, not vector elements. No transform reloads
-an original photo or pre-redaction resource. Existing session Undo can still
-restore previous sensitive pixels, as decision 0017 already documents.
+Apply each element's update once; attachment handling must not translate a label
+a second time after its target is transformed. Bubble pointers remain part of the
+upright decoration because the current text model has no independent tail angle.
+Privacy edits remain burned-in pixels, not vector elements. Never reload original
+or pre-redaction data while transforming the current background.
 
-**Style scaling:** a resize scales everything visually. Uniform scale `s` makes
-stroke widths, arrow widths, corner radii, font sizes, wrapping boxes and badge
-diameters appear `s` times as large. Nonuniform scale stretches complete outlines
-and glyphs in each axis; do not substitute an average scalar width or rewrap text.
-The local numeric style values stay unchanged under the element transform.
-Crop, expand, rotate and flip do not change style magnitudes.
+### Crop: keep or delete hidden annotations
 
-Generate geometry and text layout in local space, then transform the complete
-painted result. A nonuniform stroke must be painted with the corresponding painter
-transform or converted to an outline before transforming: transforming only a
-centerline and retaining a scalar pen width is incorrect. Both painters must agree.
+The crop dialog previews counts for partly clipped and wholly hidden annotations
+using their complete painted bounds, including strokes, text decorations and tails.
+Include pre-existing off-canvas elements in these counts.
 
-### Version 2 and exact geometry
+- Default: **keep all annotations**. Translate them, but do not clamp, split or delete
+  them. Clip only rendering to the new canvas. Disclose that hidden vectors remain
+  in the editable file and can reappear after expansion or Undo. Crop is not redaction.
+- Add an unchecked **Delete hidden annotations** option. It deletes only elements
+  wholly outside the final crop, not partially clipped elements. Show the deletion
+  count before confirmation. Cancel changes nothing.
+- Follow normal attachment deletion rules: deleting a hidden target also deletes
+  its attached labels to avoid dangling references. Show the additional label count,
+  explicitly identifying any partly or wholly visible labels that would be removed.
+  The confirmation must disclose the complete deletion set, not just hidden targets.
+- Keeping annotations never renumbers steps. Explicit deletion uses the editor's
+  normal step-renumbering policy. All deletion, any renumbering, image crop and
+  retained geometry changes belong to the same single Undo step.
+- After a crop that retains clipped annotations, keep an accessible notice and
+  keyboard access to the retained elements. Expansion can reveal their vectors,
+  but cannot recover cropped raster pixels; Undo can restore both.
 
-Write transformed editable documents as `scribblecap/2`. Add an optional element
-`transform` array in the order `[a, b, c, d, tx, ty]`, with:
+### Format and background resources
 
-```text
-x_canvas = a*x_local + c*y_local + tx
-y_canvas = b*x_local + d*y_local + ty
-```
+Keep `scribblecap/1`. All outcomes above fit its existing parameters. Do not add
+fractions, matrices, rotation/reflection fields, a version bump or a migration in
+this milestone. If implementation reveals an operation that genuinely needs a
+stored transform for text/stamps/steps, bring a revised proposal back for approval;
+do not silently add one or extend ordinary shapes with transform state.
 
-Each coefficient is a reduced fraction `[numerator, denominator]`. Denominators
-are positive, zero is `[0,1]`, and every integer is within the exact JSON/JavaScript
-integer range `[-(2^53-1), 2^53-1]`. Identity is represented by absence of the field.
-For example, a clockwise turn of a 640 × 360 canvas adds:
-
-```json
-{"transform": [[0,1], [1,1], [-1,1], [0,1], [360,1], [0,1]]}
-```
-
-Only nonsingular axis scales, translations, reflections and quarter-turn
-compositions are accepted: the linear part has exactly one nonzero coefficient
-per row and column. Do not use trigonometric approximations for quarter turns.
-Compose each new canvas operation on the left of the existing element matrix.
-Normalize fractions and remove identity so an accepted mapping followed by its
-exact inverse restores the original element representation, including elements
-that already had a transform. Existing floating-point local coordinates are never
-multiplied and rewritten in the saved model.
-
-Use checked integer arithmetic with wider intermediates and fraction reduction;
-reject overflow, noncanonical input or out-of-budget results before changing any
-state. Never round, saturate or silently flatten to make an operation fit. This
-proposal adds no arithmetic dependency; any later need for one requires approval.
-
-Version 1 input migrates to the version 2 in-memory model with identity transforms;
-preserve all shape values, IDs, order, attachments and resources. All editable
-writers use version 2 after this migration. There is no automatic downgrade that
-could discard transforms. Version 1-only ScribbleCap readers reject the newer
-payload, while ordinary viewers still display its standard flattened PNG/JPEG/WebP.
-Keep the existing editable container envelope; change its JSON format identifier,
-not its binary framing. Explicit flat export remains available.
-
-Editing, selection, hit testing, handles and text measurement must understand the
-transform. Map pointer coordinates through its inverse for local edits and paint
-handles in canvas space. Moving and resizing cannot erase the transform or turn
-text/stamps into raster elements. Labels retain their existing attachment rules.
-The same requirements apply to imported annotations, not only newly drawn ones.
-
-### Crop visibility and retained annotations
-
-Cropping never deletes, clamps or splits vector elements. Keep all elements and
-their complete local geometry, including partly or wholly off-canvas annotations
-and their attachments. Rendering clips them to the new canvas. Expansion or Undo
-can reveal retained vectors again; expansion cannot recover cropped raster pixels.
-
-Before applying a crop that will clip any painted annotation bounds, show counts
-of partly and wholly hidden elements and require confirmation. State plainly:
-"Cropping hides annotations outside the canvas. They remain in the editable file.
-Undo or expand the canvas to show them again." Cancel leaves everything unchanged.
-After applying, keep an accessible notice while annotations remain clipped; expose
-the retained elements through keyboard selection. Crop is not a privacy/redaction
-operation, and saving must not hide this fact from the user.
-
-### Background resources and imported files
-
-Obtain the current unannotated background, including its existing origin and all
-applied privacy edits, in canvas coordinates. Transform those pixels with the
-existing pure raster function. Do not transform the flattened preview and then
-paint its annotations a second time. Keep vectors separate from the new background.
-
-The active editable document references only its current background resource,
-normalized to canvas size at origin `[0,0]`. Old raster data, including pixels
-removed by crop, stays only in session Undo snapshots. Do not embed old snapshots
-or unused background resources when saving. Crop does retain off-canvas vectors
-as explicitly disclosed above; retaining vectors does not retain cropped pixels.
-
-For imported editable files, restore their vectors to the live document rather
-than leaving them only in the preview/native base document. Use one authoritative
-element list; output must not merge a second copy of the imported annotations.
-Migration/import normalization establishes the history baseline before editing.
+Use the current unannotated background and its existing origin, including privacy
+edits, in canvas coordinates. Transform pixels with the existing pure raster function;
+never use an annotated preview as the new background and paint its vectors twice.
+Keep active vectors separate. Normalize the resulting current background resource
+to canvas size at origin `[0,0]`. Historical raster bytes stay only in session Undo
+snapshots. Save/export/share include only the active state and current resources,
+not cropped-out raster data or old privacy revisions. Retained off-canvas vectors
+are deliberately saved as disclosed by the crop dialog.
 
 ### One atomic history step
 
-A pure core operation prepares the new annotation document and raster result
-without mutating its inputs. A caller commits the complete result once, using
-core document history plus a session background-revision reference. No UI, file
-IO, Tauri, OS API or codec enters core. Raster encoding stays in `formats`/`app`.
+Core prepares and validates the rewritten document and raster result without UI,
+codecs, file IO or OS dependencies. The caller publishes the complete result once,
+using core document history plus a session background-revision reference. Encoding
+stays in `formats`/`app`. A no-op records no history; a successful state-changing
+transform makes exactly one entry and clears redo.
 
-Generalize the session mechanism in decision 0017 so crop, resize, expansion,
-rotation, flips and privacy edits share one revision sequence. Do not clear
-history on a transform. A snapshot must identify the old dimensions, exact raster,
-document, imported-resource state and background origin; restoring just pixels or
-just a matrix is insufficient. A successful transform clears redo, preserves IDs
-and selection where valid, marks the document dirty and fits the viewport. Viewport
-zoom/pan is presentation state, not part of the document equality guarantee.
+Generalize decision 0017's session mechanism so transforms and privacy edits use
+one revision sequence. Do not reset history on a transform. Snapshots restore old
+canvas dimensions, exact raster bytes, complete element parameters/order/IDs,
+background origin and active resources. Selection is retained if its ID survives;
+a selected element deleted by crop is cleared. The result marks the document dirty
+and fits the viewport. Zoom/pan is presentation state, not document history.
 
-Prepare/validate the raster, geometry, resources and response before publishing
-either the native or WASM state. Stale revisions, failed allocation/encoding,
-invalid bounds or rejected crop confirmation change neither state nor history.
-If publishing/restoring one side fails, restore both from the previous snapshot.
-Keep the existing 500-step and combined 512 MiB background-history budgets;
-reject an operation that exceeds the budget without silently dropping required
-history. New/Open/Paste starts a fresh history. Save/export/share include only the
-active state. Changing or restoring a background clears automatic/in-place save
-targets as in decision 0017; it never overwrites an opened file implicitly.
+Stale revisions, rejected crop confirmation, invalid geometry, failed allocation,
+encoding or restore must not partially update native state, WASM state or history.
+Prepare both sides before publishing; a failed publish restores both previous
+snapshots. Keep the existing 500-step document-history limit and combined 512 MiB
+background-history budget; reject an over-budget edit rather than clear history
+to force it through. New/Open/Paste still starts fresh history. Background changes
+and restores clear automatic/in-place save targets as in 0017, without writing
+or replacing the opened file implicitly. Imported editable files stay blocked.
 
-If approved, this record supersedes only decision 0017's rule that raster canvas
-transforms clear snapshots. Its background-only privacy and current-resource-only
-save policies continue to apply. Leave that Accepted file unchanged and record
-the replacement in the decision lifecycle index during implementation.
+### Proposed partial supersession of decision 0017
 
-### Exactness and acceptance criteria
+Upon acceptance, 0020 supersedes **only** the sentence in 0017 stating that raster
+canvas transforms clear snapshots. They instead join the shared revision/history
+sequence and become undoable with their annotations. It does not supersede:
 
-Two distinct tests are required:
+- Background-only privacy edits and their session Undo behavior.
+- Current-resource-only saves, with no historical sensitive pixels embedded.
+- The background-history memory budget and explicit over-budget errors.
+- Fresh history for New/Open/Paste, or clearing save targets on background changes.
 
-1. **Exact algebraic inverse for annotation geometry.** Every element type,
-   including nonidentity version 2 inputs, must compare exactly equal after a
-   transform/inverse composition. Include clockwise/counterclockwise, double
-   flips, reciprocal resize ratios and opposite translations. No epsilon-based
-   equality is substituted for persisted document geometry.
-2. **Exact whole-state Undo/Redo for every operation.** Undo returns the exact
-   baseline document, dimensions, raster bytes and active resources; Redo returns
-   the exact committed result. This covers crop and downsize, not merely rotations.
+Leave the Accepted 0017 file unchanged. The lifecycle index marks this proposed
+partial supersession; it is not effective until 0020 is accepted and implemented.
 
-Crop and downsize are lossy raster operations. Re-expanding or resizing their
-output cannot reconstruct removed pixels. Resource normalization and the version 1
-migration also change representation. Consequently, a literal fresh inverse
-operation cannot promise exact equality of the entire original document/resource
-state for all operations. Approval must explicitly accept the distinction above;
-otherwise the implementation brief's inverse criterion needs a different design.
-Undo does satisfy exact restoration; it does not rerasterize an inverse.
+### Acceptance and numerical tolerances
 
-After approval, cover every table cell in core tests and review golden renders
-with one of every element type/style after each operation, including clipping,
-nonuniform resize, mirrored text/digits, stamp tails and privacy-edited backgrounds.
-Add version 1 migration/version 2 round trips, invalid/overflow matrix tests,
-rollback/budget tests and transform → editable PNG → reopen equality tests.
-UI tests must exercise enabled annotated controls, one history step, exact
-Undo/Redo, crop disclosure/cancellation, imported vectors and transformed editing.
-Run every check in `AGENTS.md`. Report native/ordinary-viewer checks not actually
-performed, rather than treating golden tests as desktop validation.
+- Test every element row against crop, resize, expand, both quarter turns and both
+  flips, including every text style, stamp tails, attachments and privacy-edited
+  backgrounds. Test nonuniform resize, fractional and off-canvas coordinates.
+- In transform/inverse geometry tests, compare floating-point parameters using
+  `abs(a-b) <= 1e-9 + 1e-12 * max(abs(a),abs(b))`. Retained IDs/order/content/style
+  enums and canvas dimensions compare exactly. Do not treat tolerant comparison
+  as the model's general equality operator or round persisted values to pass tests.
+- Parameter inverses cover clockwise/counterclockwise, double flips, reciprocal
+  resize and opposite translations. Any explicit crop deletion is recovered by
+  Undo, not by expansion. Do not expect clipped/downsampled pixels to be invertible.
+- Undo/Redo restores document snapshots, raster bytes and active resources exactly,
+  not within tolerance, after every operation. Include delete-hidden, attached-label
+  cascades, step renumbering, privacy/transform interleaving and rollback/budget cases.
+- Review golden renders containing one of every element/style after each transform.
+  Assert upright/readable glyphs and stamp motifs, proportionate resized text,
+  scalar outline sizing and correct tails, positions and clipping.
+- Transform → editable PNG → reopen preserves equal annotations. Reopening that
+  file does not enable further canvas transforms: imported-file support remains
+  a separate task. Ordinary viewers must still show the standard flattened image.
+- UI tests cover enabled controls for current-session annotations, blocked imported
+  files, one history entry, crop keep/delete/cancel and the complete deletion counts.
+- Run every check in `AGENTS.md`; list native/ordinary-viewer checks not performed.
 
 ## Consequences and approval gate
 
-The recommendation preserves visual fidelity and local editability, at the cost
-of a breaking editable-format version and transform-aware editor geometry. Text
-and step digits will actually rotate and mirror; nonuniform resizing stretches
-them instead of keeping them upright. Canonical rational matrices add complexity
-specifically to meet exact inverse-geometry requirements.
+The simpler version-1 representation preserves editability and readability rather
+than applying a literal affine warp to glyphs, badge artwork or pen widths. Text,
+stamps and digits stay upright during quarter turns as well as flips. Nonuniform
+resize preserves text proportions using the geometric-mean style scale, which is
+reversible within floating-point tolerance. No stored transform is currently needed.
 
-Maintainer approval is required for:
-
-- Version 2, its migration/write policy and rational element-transform representation.
-- Full visual transforms, including mirrored text, stamp motifs and step digits.
-- Complete visual style scaling, retained/disclosed off-canvas vectors and offsets
-  during expansion.
-- Exact algebraic annotation inverses plus snapshot-based whole-state restoration,
-  rather than a mathematically impossible raster inverse for crop/downsize.
-
-Do not implement Step 2, change the current file format, remove the existing
-controls/native guards, or mark M2-7 complete until this proposal is approved.
+The maintainer has approved the direction with changes, not this final revised
+record. Request confirmation of the rotation policy, resize scale, crop deletion
+semantics and partial supersession above. Do not implement Step 2, remove native
+or imported-file guards, or mark M2-7 complete before that confirmation.
