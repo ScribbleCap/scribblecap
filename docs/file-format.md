@@ -182,3 +182,13 @@ The test suite parses this example, so it stays valid.
   ]
 }
 ```
+
+## Canvas transforms
+
+Decision [0020](decisions/0020-canvas-transform-annotations.md) keeps `scribblecap/1`
+unchanged: transforms update existing numeric parameters, without matrix or rotation
+fields. Text, stamp motifs and step digits remain upright/readable. Crop retains
+out-of-canvas vectors unless the user explicitly deletes hidden annotations. Flat
+exports show the current canvas; editable PNG/JPEG/WebP retain current annotations
+and only the current background resource, never previous undo rasters. Imported
+editable files are currently blocked from canvas transforms.

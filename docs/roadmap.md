@@ -123,9 +123,11 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   Includes native menus and selected-annotation styling; see [editor-tools.md](editor-tools.md).
 - [x] **M2-6 Undo/redo** for every operation. Snapshot history in `core`; see
   [editor.md](editor.md#undo-and-redo).
-- [~] **M2-7 Crop, resize, expand canvas, rotate/flip.**
-  Raster operations implemented and tested; annotation transforms and undo
-  integration remain. See [canvas-transforms.md](canvas-transforms.md).
+- [x] **M2-7 Crop, resize, expand canvas, rotate/flip.** (`feat/m2-7-canvas-transforms`)
+  Current-session annotations remain editable; each transform is one undo step.
+  Crop discloses clipping with optional hidden-annotation deletion. Imported editable
+  files remain blocked (separate follow-up). See [decision 0020](decisions/0020-canvas-transform-annotations.md)
+  and [canvas-transforms.md](canvas-transforms.md).
 - [x] **M2-8 Pixelate and redact** (destructive; original replaced in stored resource).
   Background-only privacy edits preserve annotations and session undo;
   extraction regression tests cover current-resource-only saves. See [decision 0017](decisions/0017-background-privacy-session-undo.md).

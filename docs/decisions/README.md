@@ -8,4 +8,13 @@ does not mean that policy is still current after it has been superseded.
 |---|---|
 | [0015 — Destructive raster privacy commits](0015-destructive-raster-privacy.md) | **Superseded by [0017 — Background privacy edits with session undo](0017-background-privacy-session-undo.md).** Privacy changes only the background and preserves annotations and session undo. |
 
+## Partial supersession
+
+[0020 — Canvas transforms with editable annotations](0020-canvas-transform-annotations.md)
+is **Accepted** and supersedes only 0017's rule that
+raster canvas transforms clear snapshots: transforms participate in the same
+session history as privacy edits. Background-only privacy behavior, current-resource-only
+saves, history budgets, fresh history on New/Open/Paste and save-target clearing
+remain in force. All other policy remains current; the Accepted 0017 file is unchanged.
+
 Decision 0016 ([in-app capture](0016-in-app-capture.md)) records the M4-5 work.

@@ -69,37 +69,7 @@ pub fn transform(
         return Err(CanvasError);
     }
     use CanvasOperation::*;
-    let (out_width, out_height) = match op {
-        Crop {
-            x,
-            y,
-            width: w,
-            height: h,
-        } => {
-            if x.checked_add(w).is_none_or(|end| end > width)
-                || y.checked_add(h).is_none_or(|end| end > height)
-            {
-                return Err(CanvasError);
-            }
-            (w, h)
-        }
-        Resize { width, height } => (width, height),
-        Expand {
-            width: w,
-            height: h,
-            x,
-            y,
-        } => {
-            if x.checked_add(width).is_none_or(|end| end > w)
-                || y.checked_add(height).is_none_or(|end| end > h)
-            {
-                return Err(CanvasError);
-            }
-            (w, h)
-        }
-        RotateClockwise | RotateCounterclockwise => (height, width),
-        FlipHorizontal | FlipVertical => (width, height),
-    };
+    let (out_width, out_height) = dimensions(width, height, op)?;
     let mut output = vec![0; length(out_width, out_height)?];
     for y in 0..out_height {
         for x in 0..out_width {
@@ -134,4 +104,43 @@ pub fn transform(
         height: out_height,
         pixels: output,
     })
+}
+
+/// Validate bounds and output allocation without constructing a pixel buffer.
+pub fn dimensions(width: u32, height: u32, op: CanvasOperation) -> Result<(u32, u32), CanvasError> {
+    length(width, height)?;
+    use CanvasOperation::*;
+    let result = match op {
+        Crop {
+            x,
+            y,
+            width: w,
+            height: h,
+        } => {
+            if x.checked_add(w).is_none_or(|end| end > width)
+                || y.checked_add(h).is_none_or(|end| end > height)
+            {
+                return Err(CanvasError);
+            }
+            (w, h)
+        }
+        Resize { width, height } => (width, height),
+        Expand {
+            width: w,
+            height: h,
+            x,
+            y,
+        } => {
+            if x.checked_add(width).is_none_or(|end| end > w)
+                || y.checked_add(height).is_none_or(|end| end > h)
+            {
+                return Err(CanvasError);
+            }
+            (w, h)
+        }
+        RotateClockwise | RotateCounterclockwise => (height, width),
+        FlipHorizontal | FlipVertical => (width, height),
+    };
+    length(result.0, result.1)?;
+    Ok(result)
 }
