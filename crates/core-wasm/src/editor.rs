@@ -19,17 +19,30 @@ pub struct Editor {
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request {
     /// Start a new document of the given canvas size (the background image size).
-    Reset { canvas: Size },
+    Reset {
+        canvas: Size,
+    },
     /// Session-only background identity, tracked by the ordinary undo history.
-    SetBackgroundRevision { revision: u32 },
+    SetBackgroundRevision {
+        revision: u32,
+    },
     /// Append a new element on top; responds with its id and paths.
-    Add { shape: Shape },
+    Add {
+        shape: Shape,
+    },
     /// Replace an element's shape, keeping its id and stacking position.
-    Update { id: ElementId, shape: Shape },
+    Update {
+        id: ElementId,
+        shape: Shape,
+    },
     /// Delete an element and any labels attached to it; responds with the removed ids.
-    Remove { id: ElementId },
+    Remove {
+        id: ElementId,
+    },
     /// The `[x, y, width, height]` a text shape covers, from the core's layout.
-    Measure { shape: Shape },
+    Measure {
+        shape: Shape,
+    },
     /// Paths for every element, bottom-most first.
     Paint,
     FilterPoints {
@@ -37,6 +50,12 @@ enum Request {
     },
     /// The document as saved JSON (`docs/file-format.md`).
     Document,
+    /// Pure preview, or atomically rewrite parameters and commit one background+document step.
+    CanvasTransform {
+        transform: scribblecap_core::canvas_document::CanvasRequest,
+        revision: Option<u32>,
+    },
+    ClipReport,
     /// End an undoable step: record the document if it changed since the last step.
     Commit,
     /// Go back one step (uncommitted changes count as a step).
@@ -86,6 +105,52 @@ impl Editor {
 
     fn apply(&mut self, request: Request) -> Result<Value, String> {
         match request {
+            Request::ClipReport => serde_json::to_value(
+                scribblecap_core::canvas_document::clip_report(&self.document)
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string()),
+            Request::CanvasTransform {
+                transform,
+                revision,
+            } => {
+                let mut result = scribblecap_core::canvas_document::transform_document(
+                    &self.document,
+                    transform.operation(),
+                    transform.delete_hidden,
+                )
+                .map_err(|e| e.to_string())?;
+                if let Some(revision) = revision {
+                    let id = scribblecap_core::ResourceId(format!("session-background-{revision}"));
+                    if revision != 0 || self.document.background.is_some() {
+                        result.document.background = Some(scribblecap_core::Background {
+                            resource: id.clone(),
+                            origin: scribblecap_core::Point::new(0., 0.),
+                        });
+                        result.document.resources = vec![scribblecap_core::Resource {
+                            id,
+                            media_type: "image/png".into(),
+                        }];
+                    }
+                }
+                let mut elements = Vec::new();
+                for e in &result.document.elements {
+                    elements.push(json!({"id":e.id,"shape":e.shape,"paths":paths(&e.shape)?}));
+                }
+                // Everything that can fail is prepared before the history/live state changes.
+                result.document.validate().map_err(|e| e.to_string())?;
+                let would_change = result.document != self.document;
+                let changed = if revision.is_some() {
+                    let changed = self.history.commit(&result.document);
+                    self.document = result.document.clone();
+                    changed
+                } else {
+                    false
+                };
+                Ok(
+                    json!({"wouldChange":would_change,"backgroundRevision":revision.unwrap_or(0),"elements":elements,"canvas":result.document.canvas,"report":result.report,"changed":changed,"canUndo":self.history.can_undo(),"canRedo":self.history.can_redo()}),
+                )
+            }
             Request::SetBackgroundRevision { revision } => {
                 let id = scribblecap_core::ResourceId(format!("session-background-{revision}"));
                 self.document.background = Some(scribblecap_core::Background {
@@ -210,6 +275,7 @@ impl Editor {
             None => Value::Null,
         };
         Ok(json!({
+            "canvas": self.document.canvas,
             "backgroundRevision": self.document.background.as_ref().and_then(|b| b.resource.0.strip_prefix("session-background-")).and_then(|r|r.parse::<u32>().ok()).unwrap_or(0),
             "elements": elements,
             "canUndo": self.history.can_undo(),
