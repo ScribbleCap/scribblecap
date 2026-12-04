@@ -1,6 +1,6 @@
 # 0020 — Canvas transforms with editable annotations
 
-_Status: Proposed · 2026-12-04 · revised after maintainer feedback_
+_Status: Accepted · 2026-12-04 · approved after maintainer feedback_
 
 ## Context
 
@@ -13,7 +13,7 @@ The first proposal used rational per-element matrices and a version-2 format.
 The maintainer requested floating-point arithmetic, changes to element parameters,
 readable text/stamps/digits on flips, proportionate text resizing, a crop deletion
 choice and continued blocking of imported editable files. This revision replaces
-that proposal. It remains Proposed: Step 2 waits for approval of this record.
+that proposal. The maintainer approved this revised record before implementation.
 
 References: [canvas transforms](../canvas-transforms.md),
 [editor history](../editor.md#undo-and-redo), [file format](../file-format.md),
@@ -37,7 +37,7 @@ painted feature. In particular, nonuniform resize moves geometry in each axis bu
 keeps text, badges and scalar-width outlines proportionate. Both renderers must
 agree on the resulting model. No new dependencies are proposed.
 
-## Proposed decision
+## Decision
 
 ### Scope and coordinate mapping
 
@@ -199,9 +199,9 @@ to force it through. New/Open/Paste still starts fresh history. Background chang
 and restores clear automatic/in-place save targets as in 0017, without writing
 or replacing the opened file implicitly. Imported editable files stay blocked.
 
-### Proposed partial supersession of decision 0017
+### Partial supersession of decision 0017
 
-Upon acceptance, 0020 supersedes **only** the sentence in 0017 stating that raster
+0020 supersedes **only** the sentence in 0017 stating that raster
 canvas transforms clear snapshots. They instead join the shared revision/history
 sequence and become undoable with their annotations. It does not supersede:
 
@@ -210,8 +210,8 @@ sequence and become undoable with their annotations. It does not supersede:
 - The background-history memory budget and explicit over-budget errors.
 - Fresh history for New/Open/Paste, or clearing save targets on background changes.
 
-Leave the Accepted 0017 file unchanged. The lifecycle index marks this proposed
-partial supersession; it is not effective until 0020 is accepted and implemented.
+The Accepted 0017 file stays unchanged. The lifecycle index records this partial
+supersession; all other 0017 policy remains current.
 
 ### Acceptance and numerical tolerances
 
@@ -238,7 +238,7 @@ partial supersession; it is not effective until 0020 is accepted and implemented
   files, one history entry, crop keep/delete/cancel and the complete deletion counts.
 - Run every check in `AGENTS.md`; list native/ordinary-viewer checks not performed.
 
-## Consequences and approval gate
+## Consequences
 
 The simpler version-1 representation preserves editability and readability rather
 than applying a literal affine warp to glyphs, badge artwork or pen widths. Text,
@@ -246,7 +246,6 @@ stamps and digits stay upright during quarter turns as well as flips. Nonuniform
 resize preserves text proportions using the geometric-mean style scale, which is
 reversible within floating-point tolerance. No stored transform is currently needed.
 
-The maintainer has approved the direction with changes, not this final revised
-record. Request confirmation of the rotation policy, resize scale, crop deletion
-semantics and partial supersession above. Do not implement Step 2, remove native
-or imported-file guards, or mark M2-7 complete before that confirmation.
+The maintainer approved this revised record before implementation, including the
+upright quarter-turn policy, proportional resize scale, crop deletion semantics
+and partial supersession. Imported editable-file guards stay in place.

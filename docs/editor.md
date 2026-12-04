@@ -53,13 +53,17 @@ Undo and Redo buttons sit left of the tools. Each finished edit is one step: a d
 shape, a move, a resize, a delete, or a run of arrow-key nudges (one step when the
 key is released). A click that draws nothing adds no step. A new edit clears redo;
 opening or pasting an image starts a new history. Background privacy edits participate in
-the same session history and preserve annotations (decision 0017). Undo is ignored while a drag is in
+the same session history and preserve annotations (decision 0017). Canvas transforms
+are also one step, restoring image pixels, canvas dimensions and editable annotations
+together (decision 0020). Imported editable files remain blocked from transforms. Undo is ignored while a drag is in
 progress. After undo, the selection stays if its shape still exists.
 
 The history lives in the core (`scribblecap_core::History`) as whole-document
 snapshots, up to 500 steps. A document holds elements and resource ids, not image
-bytes, so snapshots are small, and every future operation (crop, pixelate, …) is
-undoable as long as it ends with a commit.
+bytes. Native session snapshots retain the exact backgrounds under a shared
+512 MiB budget; only current resources enter saved files. A failed transform leaves
+both histories unchanged. See [canvas transforms](canvas-transforms.md) for crop
+confirmation and retained hidden annotations.
 
 Hit testing and handle dragging work on shape parameters (endpoints and rectangles)
 in `ui/src/lib/shapes.ts`. Painted outlines, arrowheads and rounded corners come only
