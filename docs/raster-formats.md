@@ -61,6 +61,9 @@ are not copied into flat output. Callers that want to preserve editability must 
 the M1-8 `encode_editable` API described in [editable-containers.md](editable-containers.md),
 rather than treating a flat export as an editable save.
 
+SVG is not a raster container and `decode` rejects it. `decode_svg` rasterises an
+SVG at a chosen DPI into the same `RasterImage`; see [svg.md](svg.md).
+
 ## HEIF and AVIF through libheif
 
 The maintainer chose one library for HEIC/HEIF and AVIF on every OS, rather than

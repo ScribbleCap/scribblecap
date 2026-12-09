@@ -1,6 +1,7 @@
 import { pixelRequest } from './pixel-request';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { decodeImagePacket, MAX_IMAGE_BYTES, type LoadedImage, type PdfInfo } from './image-packet';
+import { svgDpi } from './svg-dpi';
 
 export async function openImage(): Promise<LoadedImage | null> {
   return nativeImage('shell_open_image');
@@ -11,7 +12,8 @@ export async function pasteImage(): Promise<LoadedImage | null> {
 async function nativeImage(command: string): Promise<LoadedImage | null> {
   // WebKit's IPC fallback returns bytes as an array; the fetch transport uses
   // ArrayBuffer. Keep one packet format and accept both documented transports.
-  const response = await invoke<ArrayBuffer | number[]>(command);
+  // Every input path may be an SVG, rasterised natively at the chosen DPI.
+  const response = await invoke<ArrayBuffer | number[]>(command, { svgDpi: svgDpi() });
   const image = decodeImagePacket(response instanceof ArrayBuffer ? response : new Uint8Array(response).buffer);
   if (image?.pdfPage) image.pdf = await invoke<PdfInfo>('shell_pdf_info');
   return image;

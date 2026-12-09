@@ -110,6 +110,28 @@ pub(crate) fn save_in_place(editable: bool, path: &Path) -> bool {
     editable && crate::output::editable_format(path).is_ok()
 }
 
+/// Default SVG rasterisation resolution when the UI does not send one.
+const DEFAULT_SVG_DPI: f32 = scribblecap_formats::SVG_BASE_DPI;
+
+/// An SVG is rasterised once at `svg_dpi` and then behaves like any opened
+/// non-editable image (see docs/svg.md).
+fn decode_input(
+    bytes: &[u8],
+    svg_dpi: f32,
+) -> Result<(Option<EditableDocument>, RasterImage), String> {
+    // Raster signatures never begin with `<` or gzip's magic, so checking SVG first
+    // cannot claim a raster file.
+    if scribblecap_formats::is_svg(bytes) {
+        let image = scribblecap_formats::decode_svg(bytes, svg_dpi)
+            .map_err(|e| format!("This SVG could not be opened: {e}."))?;
+        return Ok((None, image));
+    }
+    // Damaged editable metadata is an error, never silently flattened on save.
+    let opened = scribblecap_formats::open(bytes)
+        .map_err(|e| format!("This image could not be opened. {e}"))?;
+    Ok((opened.editable, opened.raster.image))
+}
+
 type OpenedInput = (
     String,
     Vec<u8>,
@@ -117,7 +139,7 @@ type OpenedInput = (
     RasterImage,
     Option<crate::pdf::PdfInput>,
 );
-fn read_image(app: Option<&AppHandle>, path: &Path) -> Result<OpenedInput, String> {
+fn read_image(app: Option<&AppHandle>, path: &Path, svg_dpi: f32) -> Result<OpenedInput, String> {
     let file = std::fs::File::open(path)
         .map_err(|e| format!("The image file could not be opened: {e}"))?;
     let bytes = read_limited(file, MAX_FILE_BYTES)?;
@@ -136,17 +158,14 @@ fn read_image(app: Option<&AppHandle>, path: &Path) -> Result<OpenedInput, Strin
         packet[20..24].copy_from_slice(&2u32.to_le_bytes());
         return Ok((name, packet, None, preview, Some(pdf)));
     }
-    // Damaged editable metadata is an error, never silently flattened on save.
-    let opened = scribblecap_formats::open(&bytes)
-        .map_err(|e| format!("This image could not be opened. {e}"))?;
+    let (editable, preview) = decode_input(&bytes, svg_dpi)?;
     let name = path
         .file_name()
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    let preview = opened.raster.image;
-    let bytes = loaded_packet(&name, preview.clone(), opened.editable.is_some())?;
-    Ok((name, bytes, opened.editable, preview, None))
+    let bytes = loaded_packet(&name, preview.clone(), editable.is_some())?;
+    Ok((name, bytes, editable, preview, None))
 }
 
 pub(crate) fn set_title(app: &AppHandle, name: &str) {
@@ -169,7 +188,8 @@ fn single_drop(mut paths: Vec<PathBuf>) -> Result<Option<PathBuf>, String> {
 }
 
 #[tauri::command]
-pub async fn shell_drop_image(app: AppHandle) -> Result<Response, String> {
+pub async fn shell_drop_image(app: AppHandle, svg_dpi: Option<f32>) -> Result<Response, String> {
+    let svg_dpi = svg_dpi.unwrap_or(DEFAULT_SVG_DPI);
     let paths = std::mem::take(
         &mut *app
             .state::<DroppedImage>()
@@ -185,7 +205,7 @@ pub async fn shell_drop_image(app: AppHandle) -> Result<Response, String> {
     let target = path.clone();
     let worker = app.clone();
     let (name, bytes, editable, preview, pdf) =
-        tauri::async_runtime::spawn_blocking(move || read_image(Some(&worker), &path))
+        tauri::async_runtime::spawn_blocking(move || read_image(Some(&worker), &path, svg_dpi))
             .await
             .map_err(|e| format!("Image opening stopped: {e}"))??;
     remember(&app, editable, preview, Some(target))?;
@@ -198,7 +218,8 @@ pub async fn shell_drop_image(app: AppHandle) -> Result<Response, String> {
 }
 
 #[tauri::command]
-pub async fn shell_open_image(app: AppHandle) -> Result<Response, String> {
+pub async fn shell_open_image(app: AppHandle, svg_dpi: Option<f32>) -> Result<Response, String> {
+    let svg_dpi = svg_dpi.unwrap_or(DEFAULT_SVG_DPI);
     let worker = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let selected = worker
@@ -209,7 +230,7 @@ pub async fn shell_open_image(app: AppHandle) -> Result<Response, String> {
                 "Images",
                 &[
                     "png", "jpg", "jpeg", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp",
-                    "gif", "pdf",
+                    "gif", "svg", "svgz", "pdf",
                 ],
             )
             .blocking_pick_file();
@@ -219,7 +240,7 @@ pub async fn shell_open_image(app: AppHandle) -> Result<Response, String> {
         let path = selected
             .into_path()
             .map_err(|e| format!("The selected file is unavailable: {e}"))?;
-        read_image(Some(&worker), &path).map(|(name, bytes, editable, preview, pdf)| {
+        read_image(Some(&worker), &path, svg_dpi).map(|(name, bytes, editable, preview, pdf)| {
             Some((name, bytes, editable, preview, pdf, path))
         })
     })
@@ -240,14 +261,26 @@ pub async fn shell_open_image(app: AppHandle) -> Result<Response, String> {
 }
 
 #[tauri::command]
-pub async fn shell_paste_image(app: AppHandle) -> Result<Response, String> {
+pub async fn shell_paste_image(app: AppHandle, svg_dpi: Option<f32>) -> Result<Response, String> {
+    let svg_dpi = svg_dpi.unwrap_or(DEFAULT_SVG_DPI);
     let worker = app.clone();
     let bytes = tauri::async_runtime::spawn_blocking(move || {
-        let image = worker.clipboard().read_image().map_err(|_| {
-            "No image could be read from the clipboard. Copy an image and try again.".to_string()
-        })?;
-        let image = RasterImage::new(image.width(), image.height(), image.rgba().to_vec())
-            .map_err(|e| e.to_string())?;
+        let clipboard = worker.clipboard();
+        let image = match clipboard.read_image() {
+            Ok(image) => RasterImage::new(image.width(), image.height(), image.rgba().to_vec())
+                .map_err(|e| e.to_string())?,
+            // Copying from a vector editor or a text editor often leaves SVG markup
+            // as text; it goes through the same bounded SVG decoder as Open.
+            Err(_) => match clipboard.read_text() {
+                Ok(text) if scribblecap_formats::is_svg(text.as_bytes()) => {
+                    decode_input(text.as_bytes(), svg_dpi)?.1
+                }
+                _ => {
+                    return Err("No image could be read from the clipboard. Copy an image and try again."
+                        .to_string());
+                }
+            },
+        };
         let bytes = packet("Clipboard image", image.clone())?;
         remember(&worker, None, image, None)?;
         Ok::<_, String>(bytes)
@@ -291,22 +324,45 @@ mod tests {
             std::env::temp_dir().join(format!("scribblecap-shell-test-{}.png", std::process::id()));
         let image = RasterImage::new(1, 1, vec![255, 0, 0, 255]).unwrap();
         std::fs::write(&path, encode(&image, RasterFormat::Png).unwrap()).unwrap();
-        let result = read_image(None, &path);
+        let result = read_image(None, &path, DEFAULT_SVG_DPI);
         std::fs::remove_file(&path).unwrap();
         assert_eq!(result.unwrap().1.last(), Some(&255));
-        assert!(read_image(None, &path).is_err());
+        assert!(read_image(None, &path, DEFAULT_SVG_DPI).is_err());
 
         // HEIC (read-only) and AVIF open through the same pipeline.
         let heic = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../crates/formats/tests/fixtures/gradient-8x4-alpha.heic");
-        let (_, _, editable, preview, _) = read_image(None, &heic).unwrap();
+        let (_, _, editable, preview, _) = read_image(None, &heic, DEFAULT_SVG_DPI).unwrap();
         assert!(editable.is_none());
         assert_eq!((preview.width(), preview.height()), (8, 4));
         let avif = path.with_extension("avif");
         std::fs::write(&avif, encode(&image, RasterFormat::Avif).unwrap()).unwrap();
-        let result = read_image(None, &avif);
+        let result = read_image(None, &avif, DEFAULT_SVG_DPI);
         std::fs::remove_file(&avif).unwrap();
         assert_eq!(result.unwrap().3.width(), 1);
+    }
+
+    #[test]
+    fn svg_files_open_at_the_chosen_dpi_as_non_editable_images() {
+        let path =
+            std::env::temp_dir().join(format!("scribblecap-shell-test-{}.svg", std::process::id()));
+        std::fs::write(
+            &path,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="red"/></svg>"#,
+        )
+        .unwrap();
+        let (name, packet, editable, preview, pdf) = read_image(None, &path, 192.0).unwrap();
+        let invalid = read_image(None, &path, 5000.0);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(name, path.file_name().unwrap().to_string_lossy());
+        assert!(editable.is_none() && pdf.is_none());
+        assert_eq!((preview.width(), preview.height()), (8, 6));
+        assert_eq!(&packet[..8], b"SCIM\x01\0\0\0");
+        assert!(invalid.err().is_some_and(|e| e.contains("DPI")));
+        // Save never writes back over the SVG.
+        assert!(!save_in_place(false, &path));
+        assert!(!save_in_place(true, &path));
+        assert!(decode_input(b"<svg", 96.0).is_err());
     }
 
     #[test]

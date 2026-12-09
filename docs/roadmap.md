@@ -207,8 +207,8 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   read-only (no GPL-free, patent-free HEVC encoder); AVIF is read and written. Done when:
   open + save works on all three OSes or the gap is documented. Gap: installers do
   not bundle libheif yet ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
-- [ ] **M6-2 SVG as background** (was M1-7, resvg). Done when: SVG opens at chosen DPI,
-  annotates, exports PNG.
+- [x] **M6-2 SVG as background** (was M1-7, resvg). Done when: SVG opens at chosen DPI,
+  annotates, exports PNG. See [svg.md](svg.md).
 
 PDF annotation (was M3). Adds the `pdf` crate.
 
