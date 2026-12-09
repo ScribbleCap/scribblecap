@@ -22,6 +22,7 @@ removal. Protect main, every open-PR branch and the active settings branch with
 uncommitted work. Keep local branches and worktrees. Unmerged branch names alone
 are insufficient evidence that work can be deleted.
 
-A 42-branch candidate list was verified locally. Automatic approval review rejected
-the bulk deletion pending explicit maintainer approval; no remote branches were
-deleted by that attempt. Branch tips must be checked again before deletion.
+The maintainer explicitly approved the 42-branch list. All 42 remote tips were
+rechecked and deleted; local branches, open-PR branches and the active settings
+branch were retained. Recovery commit IDs are recorded in
+`removed-branches-2026-12-09.json`; each commit remains reachable from main.

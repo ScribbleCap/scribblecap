@@ -1,0 +1,170 @@
+[
+  {
+    "name": "agent/d6a-file-drop",
+    "sha": "59468d90eab318983f3dd8c576f34d66754d9802"
+  },
+  {
+    "name": "agent/m0-4-docs-ci",
+    "sha": "5242cd3f5a417b20385913015f871cdf1d33a1b1"
+  },
+  {
+    "name": "agent/m2-7-canvas-transforms",
+    "sha": "26bc2b0d849e71e239bb38b97288af8e3462ac42"
+  },
+  {
+    "name": "agent/m2-9-file-actions",
+    "sha": "7e2d4c917ef5d5b6f983861a6c789edf3684ccb7"
+  },
+  {
+    "name": "agent/m4-4-wayland",
+    "sha": "a623f7c0e71b77ff5657e7a1305683e3c87061d5"
+  },
+  {
+    "name": "agent/m5-1-release",
+    "sha": "00136a498d5a4a5b31da3cccb286f5a67b0fa99a"
+  },
+  {
+    "name": "chore/dependabot-groups",
+    "sha": "bdc9f61381a5383978609d97e954862058a5bb93"
+  },
+  {
+    "name": "ci/m0-3",
+    "sha": "bb6cf3b0db7a3609eced15b9695cd1b6ea84c619"
+  },
+  {
+    "name": "community/templates",
+    "sha": "44032493ffaa52e74bf78aef596247bfcd8212f6"
+  },
+  {
+    "name": "dependabot/cargo/ashpd-0.14.3",
+    "sha": "47061cffeeabc17f7374ee9de051ff6330018d0b"
+  },
+  {
+    "name": "dependabot/cargo/rust-74077bb857",
+    "sha": "94f048a835f9ca11f570ac8c3018e622a9a25aef"
+  },
+  {
+    "name": "dependabot/github_actions/actions/checkout-7",
+    "sha": "5df0812fa192b847e5f2507aa1874d71ed83fef8"
+  },
+  {
+    "name": "dependabot/github_actions/pnpm/action-setup-6",
+    "sha": "e9e07a6694517605f0006d1ae7e60efe7f102c3b"
+  },
+  {
+    "name": "dependabot/npm_and_yarn/ui/ui-423b95efe8",
+    "sha": "50db7091fd2cedfb0504bf4255c0236609b23649"
+  },
+  {
+    "name": "dependabot/npm_and_yarn/ui/vite-8.3.8",
+    "sha": "351c5ed65b8e482cb937ec6e279cfaa1687f829c"
+  },
+  {
+    "name": "docs/design-review",
+    "sha": "2e2a5454416c01c9bdf1dd856e7e3960998e080e"
+  },
+  {
+    "name": "docs/layout-left-rail",
+    "sha": "6def99d253ae8e3fb885dc7472552922da8dad17"
+  },
+  {
+    "name": "docs/roadmap-m0-3",
+    "sha": "1000d4740053cfaeb7285b127d0f242e95740afb"
+  },
+  {
+    "name": "docs/roadmap-sync",
+    "sha": "e4a6722a5e953afa7fe823f6ad4814d8e47035ff"
+  },
+  {
+    "name": "docs/try-from-source",
+    "sha": "210705379fdeede92725bcdb9f9bf8deb9107085"
+  },
+  {
+    "name": "feat/editor-tools-and-accessibility",
+    "sha": "d80d653f08049d5a6c8e4c8b40612ea9d9fb98b2"
+  },
+  {
+    "name": "feat/m2-4-text",
+    "sha": "fed3949e051bb1f327a20e4a202f7195499dda8a"
+  },
+  {
+    "name": "feat/m4-6-hotkey-tray",
+    "sha": "8313d4c408d7b49b7ac5c6c4a06e5ddd21fe33d3"
+  },
+  {
+    "name": "feat/m5-5-system-share",
+    "sha": "8a4a067901e472f58970561c9d48d25103545581"
+  },
+  {
+    "name": "fix/editor-feedback",
+    "sha": "b494c38af294cf4083a5ac6cbcf4727a103bfa08"
+  },
+  {
+    "name": "m0-2-scaffold",
+    "sha": "b72cbc663c2254765ba7bf8d790a59bf1bcb9b0e"
+  },
+  {
+    "name": "m1-1-document-model",
+    "sha": "45748321e89f407db3bfa75e2a4ac7e93ede5c94"
+  },
+  {
+    "name": "m1-2-arrow-geometry",
+    "sha": "d027f15ef94fad18103300e06b3ba2fa92e69571"
+  },
+  {
+    "name": "m1-3-freehand",
+    "sha": "b65217d908f091eafeddc9c3f2d46358336f6fbf"
+  },
+  {
+    "name": "m1-4a-flat-renderer",
+    "sha": "ea53246099e05c3df2bf994c19beb4ea6592fd33"
+  },
+  {
+    "name": "m1-4b-text-rendering",
+    "sha": "d659a0a279af95bea3789f4fec15b96348feae03"
+  },
+  {
+    "name": "m1-5-raster-formats",
+    "sha": "bd55d51620e8c1ceb66953909aba735774cbee7b"
+  },
+  {
+    "name": "m1-8-editable-containers",
+    "sha": "e2ac3ff398761186b6b703c90e8d0d489d5b4e83"
+  },
+  {
+    "name": "m2-1-app-shell",
+    "sha": "c9ab06a25772243bd6fda436b8ac8c8b05482ed4"
+  },
+  {
+    "name": "m2-2-tools",
+    "sha": "0731284932ff9c198c04b0d369074fec05872049"
+  },
+  {
+    "name": "m2-6-undo",
+    "sha": "03f535563e4848b59048c7d9c139028073dd7d2c"
+  },
+  {
+    "name": "m4-1-macos-capture",
+    "sha": "8cc2fe830af6a4f4a50e75f2cdea38bb47d0bb5e"
+  },
+  {
+    "name": "m4-2-windows-capture",
+    "sha": "feec91aa57c7393c17efc60e5f28343eb25235ce"
+  },
+  {
+    "name": "m4-3-x11-capture",
+    "sha": "3ba82f2643b2bdd633248ab14f94c11b15d5c972"
+  },
+  {
+    "name": "m5-4-cli",
+    "sha": "57bf2cb0f76cbe11dea6220cdbf237a86ab90931"
+  },
+  {
+    "name": "security/codeql",
+    "sha": "3789598d8cff64fb285c5628c6cd17e72e4ea8a9"
+  },
+  {
+    "name": "ui/d1-d3-theme-fit",
+    "sha": "5bf5ad2b433ae01c9b1f2225b6cfed293614b88d"
+  }
+]
