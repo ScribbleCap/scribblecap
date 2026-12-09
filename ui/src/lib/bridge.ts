@@ -1,6 +1,6 @@
 import { pixelRequest } from './pixel-request';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { decodeImagePacket, MAX_IMAGE_BYTES, type LoadedImage } from './image-packet';
+import { decodeImagePacket, MAX_IMAGE_BYTES, type LoadedImage, type PdfInfo } from './image-packet';
 
 export async function openImage(): Promise<LoadedImage | null> {
   return nativeImage('shell_open_image');
@@ -12,7 +12,9 @@ async function nativeImage(command: string): Promise<LoadedImage | null> {
   // WebKit's IPC fallback returns bytes as an array; the fetch transport uses
   // ArrayBuffer. Keep one packet format and accept both documented transports.
   const response = await invoke<ArrayBuffer | number[]>(command);
-  return decodeImagePacket(response instanceof ArrayBuffer ? response : new Uint8Array(response).buffer);
+  const image = decodeImagePacket(response instanceof ArrayBuffer ? response : new Uint8Array(response).buffer);
+  if (image?.pdfPage) image.pdf = await invoke<PdfInfo>('shell_pdf_info');
+  return image;
 }
 export const desktop = isTauri();
 // Tauri's desktop WebViews identify macOS/Windows here. Rust also rejects other OSes.
@@ -66,4 +68,11 @@ export async function privacyImage(image: LoadedImage, rect: [number, number, nu
 }
 export async function restorePrivacy(revision: number): Promise<LoadedImage> {
   return privacyReply(await invoke<ArrayBuffer | number[]>('shell_restore_privacy', { revision }));
+}
+
+export async function pdfPage(info: PdfInfo, page: number, thumbnail = false): Promise<LoadedImage> {
+  const response = await invoke<ArrayBuffer | number[]>('shell_pdf_page', { token: info.token, page, thumbnail });
+  const image = decodeImagePacket(response instanceof ArrayBuffer ? response : new Uint8Array(response).buffer);
+  if (!image) throw new Error('The PDF page is unavailable.');
+  return { ...image, pdfPage: true, pdf: { ...info, page } };
 }

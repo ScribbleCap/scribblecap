@@ -12,6 +12,7 @@ mod menus;
 mod output;
 #[cfg(target_os = "linux")]
 mod output_linux;
+mod pdf;
 mod pixel_request;
 mod privacy;
 mod settings;
@@ -37,6 +38,7 @@ fn main() {
         .manage(background::Runtime::default())
         .manage(shell::DroppedImage::default())
         .manage(shell::ImageSession::default())
+        .manage(pdf::PdfState::default())
         .manage(privacy::PrivacyHistory::default())
         .manage(output::ShareState::default())
         .manage(capture::session::CaptureState::default())
@@ -86,6 +88,8 @@ fn main() {
             background::shell_background_capture,
             settings::shell_set_background_settings,
             shell::shell_open_image,
+            pdf::shell_pdf_info,
+            pdf::shell_pdf_page,
             shell::shell_paste_image,
             shell::shell_drop_image,
             output::shell_copy_image,

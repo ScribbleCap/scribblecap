@@ -209,7 +209,9 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
 
 PDF annotation (was M3). Adds the `pdf` crate.
 
-- [ ] **M6-3 Open and render PDFs** (PDFium), page thumbnails, page navigation.
+- [~] **M6-3 Open and render PDFs** (PDFium), page thumbnails, page navigation.
+  Read-only viewing implemented; native desktop checklist remains in
+  [pdf.md](pdf.md). Page editing and PDF saving remain separate milestones.
 - [ ] **M6-4 Annotate pages** with all M2 tools.
 - [ ] **M6-5 Save as standard annotations** with appearance streams + embedded document,
   as an incremental update. Done when: output checked in Acrobat Reader, macOS Preview,

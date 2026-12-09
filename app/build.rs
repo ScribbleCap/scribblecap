@@ -8,6 +8,8 @@ const COMMANDS: &[&str] = &[
     "shell_background_capture",
     "shell_set_background_settings",
     "shell_open_image",
+    "shell_pdf_info",
+    "shell_pdf_page",
     "shell_paste_image",
     "shell_drop_image",
     "shell_copy_image",

@@ -107,6 +107,9 @@ jobs:
           key: release-${{ matrix.target }}
       - name: Install UI dependencies
         run: pnpm --dir ui install --frozen-lockfile
+      - name: Install checksum-pinned PDFium runtime
+        run: python3 scripts/setup-pdfium.py
+
       - name: Build installers and upload to draft release
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
