@@ -116,7 +116,7 @@ and contains no Skitch code or artwork.
 
 Rust for the core (document model, file formats, PDF, capture) and
 [Tauri 2](https://tauri.app) for the desktop app. Details in
-[docs/architecture.md](docs/architecture.md) and [docs/decisions/](docs/decisions/).
+[docs/architecture.md](docs/architecture.md).
 
 ## Contributing
 

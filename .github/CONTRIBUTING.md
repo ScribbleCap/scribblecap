@@ -38,7 +38,7 @@ does not leave recoverable source data in saved resources.
 - Update documentation with behavior, architecture or format changes, and mark a
   roadmap task done only when its acceptance criteria are met. Respect a task's
   explicit file restrictions; mention any deferred roadmap update in the PR.
-- Record hard-to-reverse decisions in a new document under `docs/decisions/`.
+- Explain hard-to-reverse choices in the PR description and the relevant doc.
   Never edit an accepted decision; supersede it.
 - Check new dependencies for compatibility with MIT OR Apache-2.0 and list their
   licences in the PR.

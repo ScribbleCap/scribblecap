@@ -3,7 +3,7 @@
 `scribblecap_core::render::render` paints a validated document into straight RGBA8
 pixels. It handles arrows, lines, rectangles/rounded rectangles, ellipses,
 marker/highlighter, original vector stamps, text and numbered steps. It does not decode files, write
-files or use operating-system APIs. See [decision 0007](decisions/0007-flat-rendering.md).
+files or use operating-system APIs.
 
 ## API and pixel interchange
 
@@ -74,7 +74,7 @@ Labels render at their stored origin; attachment is an editor relationship.
 Bubbles have contrasting rounded backgrounds, padding and radius 0.3 × font size,
 and a bottom-left pointer. Steps fit and center contrasting digits within their
 colored circle, including multi-digit u32 numbers. Alpha applies to each paint
-operation. Exact appearance and dependency choices: [decision 0009](decisions/0009-text-rendering.md).
+operation. 
 
 ## Golden tests
 

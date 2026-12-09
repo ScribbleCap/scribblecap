@@ -59,4 +59,3 @@ Real Linux desktop validation is **not yet recorded**. A Linux tester should:
 6. Test a missing portal backend/session bus and record the error. Recheck an
    X11 desktop to confirm it still uses the existing X11 backend.
 
-Architecture and dependencies: [decision 0012](decisions/0012-wayland-screenshot.md).

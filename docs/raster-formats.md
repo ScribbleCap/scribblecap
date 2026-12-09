@@ -2,7 +2,7 @@
 
 Implemented by `scribblecap-formats` (roadmap M1-5). These operations handle encoded
 bytes and pixels; they do not render annotations, access the filesystem or embed
-editable documents. See [decision 0005](decisions/0005-raster-codecs.md).
+editable documents.
 
 ## API
 

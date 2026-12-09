@@ -1,7 +1,7 @@
 # Editor (M2-2, M2-3, M2-4, M2-5, M2-6, M2-8, M2-10)
 
 The editor draws annotations on the open image. Shapes are edited through the core
-library running as WebAssembly ([decision 0011](decisions/0011-core-in-the-ui.md));
+library running as WebAssembly;
 the UI never computes painted geometry itself.
 
 Marker, highlighter, text, privacy, styles, stamps and keyboard-access details are in
@@ -53,7 +53,7 @@ Undo and Redo buttons sit left of the tools. Each finished edit is one step: a d
 shape, a move, a resize, a delete, or a run of arrow-key nudges (one step when the
 key is released). A click that draws nothing adds no step. A new edit clears redo;
 opening or pasting an image starts a new history. Background privacy edits participate in
-the same session history and preserve annotations (decision 0017). Undo is ignored while a drag is in
+the same session history and preserve annotations. Undo is ignored while a drag is in
 progress. After undo, the selection stays if its shape still exists.
 
 The history lives in the core (`scribblecap_core::History`) as whole-document

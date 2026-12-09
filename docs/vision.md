@@ -64,7 +64,7 @@ designers giving feedback, anyone writing documentation.
 **First release:** PNG, JPEG, WebP, TIFF, BMP, GIF. HEIF/AVIF, SVG and PDF come in the
 release after (roadmap M6).
 
-"Save editable" details: [docs/decisions/0003-save-format.md](decisions/0003-save-format.md).
+"Save editable" details: [editable-containers.md](editable-containers.md).
 
 ## Features
 

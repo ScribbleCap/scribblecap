@@ -16,7 +16,6 @@ inspired by the discontinued Skitch for Mac. Full picture: [docs/vision.md](docs
 | What to work on next | [docs/roadmap.md](docs/roadmap.md) |
 | How the code is organized | [docs/architecture.md](docs/architecture.md) |
 | Editable document format (JSON schema) | [docs/file-format.md](docs/file-format.md) |
-| Why a decision was made | [docs/decisions/](docs/decisions/) |
 | How Skitch behaved (formats, constants, geometry) | [docs/reverse-engineering/findings.md](docs/reverse-engineering/findings.md) |
 | How the desktop UI should look and feel | [docs/design-review.md](docs/design-review.md) |
 
@@ -28,9 +27,8 @@ inspired by the discontinued Skitch for Mac. Full picture: [docs/vision.md](docs
 4. Keep the change scoped to the task. No drive-by refactors.
 5. Update docs in the same change when behaviour, file formats or architecture change.
    Mark the task done in `docs/roadmap.md`.
-6. A decision that is hard to reverse (new dependency, format change, platform approach)
-   needs a new record in `docs/decisions/` (copy the format of an existing one).
-   Never edit an *Accepted* decision; supersede it with a new one.
+6. Explain a hard-to-reverse choice (new dependency, format change, platform approach)
+   in the PR description and the relevant doc.
 
 ## Hard rules
 
@@ -42,7 +40,7 @@ inspired by the discontinued Skitch for Mac. Full picture: [docs/vision.md](docs
 - Do not lose user data: saving an editable file must always produce an image or PDF
   that opens in ordinary viewers.
 - Dependencies must have licences compatible with the project licence (see
-  `docs/decisions/0001-tech-stack.md`). Note new ones in the PR description.
+  [LICENSE](LICENSE)). Note new ones in the PR description.
 - Code must build and tests must pass on all three OSes (CI enforces this).
 
 ## Repository layout
@@ -53,7 +51,7 @@ inspired by the discontinued Skitch for Mac. Full picture: [docs/vision.md](docs
 | `crates/formats` | `scribblecap-formats`: image formats, embedded editable document |
 | `crates/capture` | `scribblecap-capture`: screen capture backends |
 | `crates/cli` | `scribblecap-cli`: the `scribblecap` command-line binary |
-| `crates/core-wasm` | `scribblecap-core-wasm`: core compiled to WebAssembly for the editor UI (decision 0011) |
+| `crates/core-wasm` | `scribblecap-core-wasm`: core compiled to WebAssembly for the editor UI |
 | `app/` | `scribblecap-app`: Tauri 2 desktop shell (`tauri.conf.json`, capabilities, icons) |
 | `ui/` | Editor front-end: Vite + TypeScript, built into `ui/dist` and embedded by `app` |
 | `assets/icon/` | Icon source (`scribblecap.svg`); app icons in `app/icons/` are generated from it |

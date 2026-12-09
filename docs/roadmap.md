@@ -8,7 +8,7 @@ Legend: `[ ]` todo · `[~]` in progress (put your branch name) · `[x]` done
 
 ## M0 — Foundations
 
-- [x] **M0-1 Accept decisions 0001–0004.** _Owner: maintainer._
+- [x] **M0-1 Accept the tech stack, capture, save-format and PDF plans.** _Owner: maintainer._
   All four accepted 2026-10-29; name **ScribbleCap**; GitHub org `ScribbleCap` and crate
   `scribblecap` claimed. No formal trademark search done (web search found no conflict;
   no plan to register a trademark).
@@ -83,15 +83,14 @@ HEIF/AVIF, SVG and PDF follow after the first release (M6).
     API and verification: [rendering.md](rendering.md).
   - [x] **M1-4b Text and step numbers**: deterministic bundled fonts and text layout,
     plain/bubble/label text and numbered circles, with golden images. Implemented
-    using bundled Noto Sans and shared glyph paths; see
-    [decision 0009](decisions/0009-text-rendering.md) and [rendering.md](rendering.md).
+    using bundled Noto Sans and shared glyph paths; see and [rendering.md](rendering.md).
 - [x] **M1-5 Read/write raster formats** (PNG, JPEG, WebP, TIFF, BMP, GIF first frame).
   Done when: each opens; flat save of each verified by re-opening; EXIF orientation
   applied.
   Implemented in `crates/formats`; API and export behavior: [raster-formats.md](raster-formats.md).
 - _M1-6 (HEIF/AVIF) and M1-7 (SVG) moved to M6._
-- [x] **M1-8 Embed/extract editable document** (`m1-8-editable-containers`) in PNG, JPEG, WebP
-  (decision 0003). Deps: M1-1, M1-5.
+- [x] **M1-8 Embed/extract editable document** (`m1-8-editable-containers`) in PNG, JPEG, WebP.
+  Deps: M1-1, M1-5.
   Done when: round-trip tests; files still open in the default viewer of each OS
   (manual check listed in PR).
   Merged in PR #14. The manual default-viewer checks on each OS are not yet
@@ -107,11 +106,11 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   Open pipeline; failed drops preserve the document and listeners are cleaned up.
 
 - [x] **M2-1 App shell**: open file, paste image from clipboard,
-  window, zoom/pan. Framework: [decision 0006](decisions/0006-ui-framework.md).
+  window, zoom/pan. Framework: Svelte 5.
   Behavior and validation: [app-shell.md](app-shell.md).
 - [x] **M2-2 Tools**: arrow, line, rect, rounded rect, ellipse. Selection, move, resize,
   delete. Deps: M1-4.
-  Core runs in the UI as WebAssembly ([decision 0011](decisions/0011-core-in-the-ui.md));
+  Core runs in the UI as WebAssembly;
   behaviour and protocol: [editor.md](editor.md). Includes design-review D4 (layout)
   and D7 (cursors and panning).
 - [x] **M2-3 Marker and highlighter.** Deps: M1-3. Core-filtered strokes,
@@ -128,24 +127,24 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   integration remain. See [canvas-transforms.md](canvas-transforms.md).
 - [x] **M2-8 Pixelate and redact** (destructive; original replaced in stored resource).
   Background-only privacy edits preserve annotations and session undo;
-  extraction regression tests cover current-resource-only saves. See [decision 0017](decisions/0017-background-privacy-session-undo.md).
+  extraction regression tests cover current-resource-only saves.
 - [~] **M2-9 Copy, drag-out, save / save as** in every supported format.
   Current annotations render through core. Save writes an editable PNG and never
   replaces an opened photo; Export writes a flat PNG, JPEG, WebP, TIFF, BMP or GIF.
-  Atomic writes, native drag-out and binary pixel requests (decision 0014) implemented. Desktop clipboard,
+  Atomic writes, native drag-out and binary pixel requests implemented. Desktop clipboard,
   dialogs and drag delivery smoke checks remain on all three OSes; see [app-shell.md](app-shell.md).
 - [x] **M2-10 Stamps and step counters.** Newly authored Signal vector set,
   placement, resize, renumbering, undo and rendering golden; see [editor-tools.md](editor-tools.md).
 
 ## M3 — _moved to M6 (PDF annotation after the first release)_
 
-## M4 — Capture (decision 0002)
+## M4 — Capture
 
 - [x] **M4-1 `capture` trait + macOS backend** (ScreenCaptureKit, macOS 14+).
 - [x] **M4-2 Windows backend** (Windows.Graphics.Capture, Windows 10 2004+).
   Display/window/region capture, native enumeration, own-window exclusion and
   RGBA readback. API, limitations and interactive validation checklist:
-  [windows-capture.md](windows-capture.md), [decision 0010](decisions/0010-windows-capture.md).
+  [windows-capture.md](windows-capture.md).
 - [x] **M4-3 Linux X11 backend** (x11rb; Wayland sessions report unsupported). Built
   and tested by Linux CI; capture itself still needs a manual check on a real X11 desktop.
 - [~] **M4-4 Linux Wayland backend** (xdg-desktop-portal).
@@ -159,11 +158,10 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   auto-save, unsaved-work prompt. Automated tests pass; the manual desktop
   checklist in [app-shell.md](app-shell.md#capture-m4-5) is still to be run
   (mixed DPI, Windows and X11 overlay placement, Wayland portal, macOS permission).
-  See [decision 0016](decisions/0016-in-app-capture.md).
 - [~] **M4-6 Global hotkey / tray icon**, `app capture` CLI command.
   Tray/menu-bar requests, configurable native/Wayland portal shortcuts, guarded
   close/quit and single-instance CLI implemented. Real desktop checklist pending;
-  see [app-shell.md](app-shell.md#background-capture-m4-6) and [decision 0018](decisions/0018-background-capture-entry-points.md).
+  see [app-shell.md](app-shell.md#background-capture-m4-6).
 
 ## M5 — v1 polish
 
@@ -190,22 +188,22 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   `NSSharingServicePicker`; Windows `DataTransferManager` share UI). Linux has no
   standard share sheet (no `xdg-desktop-portal` share interface), so the item is hidden
   there; Copy, Save and drag-out cover it. Tauri has no desktop share API, so this needs
-  native code in `app` (and a decision record if it adds a dependency). Done when: the
+  native code in `app`. Done when: the
   sheet opens anchored to the Share button and shares a PNG on macOS and Windows.
-  Implemented with a flat temporary PNG and native completion/cancellation cleanup
-  (decision 0019). Windows uses its HWND-positioned panel. Desktop verification is
+  Implemented with a flat temporary PNG and native completion/cancellation cleanup.
+  Windows uses its HWND-positioned panel. Desktop verification is
   pending; see [app-shell.md](app-shell.md#system-share-m5-5).
 
 ## M6 — After first release: HEIF/AVIF, SVG, PDF
 
 - [ ] **M6-1 HEIF/AVIF read/write** (was M1-6), including embedding the editable
-  document in a `uuid` box (decision 0003). Decide OS decoder vs
-  libheif per platform (write a decision record). Done when: open + save works on all
+  document in a `uuid` box. Decide OS decoder vs
+  libheif per platform. Done when: open + save works on all
   three OSes or the gap is documented.
 - [ ] **M6-2 SVG as background** (was M1-7, resvg). Done when: SVG opens at chosen DPI,
   annotates, exports PNG.
 
-PDF annotation (was M3, decision 0004). Adds the `pdf` crate.
+PDF annotation (was M3). Adds the `pdf` crate.
 
 - [ ] **M6-3 Open and render PDFs** (PDFium), page thumbnails, page navigation.
 - [ ] **M6-4 Annotate pages** with all M2 tools.

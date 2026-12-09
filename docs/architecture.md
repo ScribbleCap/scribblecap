@@ -1,6 +1,6 @@
 # Architecture
 
-_Status: accepted stack ([0001-tech-stack](decisions/0001-tech-stack.md)); module layout proposed._
+_Status: accepted stack; module layout proposed._
 
 ## Shape of the system
 
@@ -31,11 +31,11 @@ _Status: accepted stack ([0001-tech-stack](decisions/0001-tech-stack.md)); modul
 `capture` exposes one `Capturer` trait (`list_windows`, `displays`, `capture_screen`,
 `capture_window`, `capture_region`) in desktop points; images come back as sRGB RGBA8
 with the display's scale factor. Backends: macOS uses ScreenCaptureKit's
-`SCScreenshotManager`, so capture needs **macOS 14+** (decision 0002 said 12.3+; the
+`SCScreenshotManager`, so capture needs **macOS 14+** (the
 one-shot screenshot API arrived in 14). Platform capture modules allow `unsafe`
 for native calls, each block with a `SAFETY` note. Windows uses
 Windows.Graphics.Capture with Direct3D11 readback on Windows 10 2004+; its desktop
-points use a uniform system-DPI scale across all monitors (decision 0010).
+points use a uniform system-DPI scale across all monitors.
 See [windows-capture.md](windows-capture.md) for validation and limitations.
 Linux X11 uses `x11rb` (pure-Rust
 protocol, no libxcb, no `unsafe`): RandR monitors for `displays`, EWMH
@@ -48,13 +48,13 @@ session (`XDG_SESSION_TYPE=wayland` or `WAYLAND_DISPLAY` set) selects the
 xdg-desktop-portal Screenshot backend instead of XWayland. It supports interactive
 `capture_screen(None)` only, returns pixel-space scale 1, and cannot enumerate
 windows/displays or honour native IDs/desktop-coordinate regions. See
-[wayland-capture.md](wayland-capture.md) and [decision 0012](decisions/0012-wayland-screenshot.md).
+[wayland-capture.md](wayland-capture.md).
 Pure helpers (pixel decoding, region
 rounding, session detection) live in `x11_pixels.rs` and are tested on every OS.
 | `app` | Tauri shell: windows, menus, clipboard, drag-and-drop, settings, hotkeys | — |
 | `ui` | Svelte 5/TypeScript editor front-end, Canvas 2D viewport | OS APIs (goes through `app`) |
 | `cli` | Headless commands for scripts and agents ([cli.md](cli.md)) | UI |
-| `core-wasm` | Core for the editor UI: holds the open document, answers JSON edit requests with paths ([editor.md](editor.md), decision 0011) | UI, OS APIs |
+| `core-wasm` | Core for the editor UI: holds the open document, answers JSON edit requests with paths ([editor.md](editor.md)) | UI, OS APIs |
 
 Layout on disk: `crates/{core,formats,capture,cli}`, `app/` (Tauri), `ui/`; see the
 table in `AGENTS.md`.
@@ -68,7 +68,7 @@ table in `AGENTS.md`.
   M1-4a exposes `geometry::shape_paths` (paths plus fill/stroke instructions) and
   `render::render` (tiny-skia to straight RGBA8). Background pixels are decoded by
   the caller, keeping core independent of formats. Text and step-number paths are
-  generated from bundled Noto Sans through rustybuzz (decision 0009), including
+  generated from bundled Noto Sans through rustybuzz, including
   decoration paths and fitted multi-digit steps. Details: [rendering.md](rendering.md).
 - **Document = JSON tree** (layers → elements), close to Skitch's model (findings §4),
   which keeps a later Skitch re-edit feature simple. Every element also stores a ready-to-draw `path`, so
@@ -91,8 +91,7 @@ table in `AGENTS.md`.
 
 M2-1's shell uses native Rust image-input commands and a versioned RGBA packet,
 with Svelte owning input state and viewport transforms. No image/geometry logic
-is duplicated in the UI. See [app-shell.md](app-shell.md) and
-[decision 0006](decisions/0006-ui-framework.md).
+is duplicated in the UI. See [app-shell.md](app-shell.md).
 
 - `core`, `formats`, `pdf`: unit tests + golden-image tests (render → compare PNG).
 - Round-trip tests: open → save → open gives an identical document, for every format.
