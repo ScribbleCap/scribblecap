@@ -3,9 +3,11 @@
 //! [`decode`] detects the format from file bytes and applies EXIF orientation.
 //! [`encode`] produces a normal flat image, without source metadata or embedded
 //! editable documents. [`encode_editable`] writes the preview plus a versioned
-//! document/resources payload in PNG, JPEG or WebP; [`open`] restores both.
+//! document/resources payload in PNG, JPEG, WebP or AVIF; [`open`] restores both.
+//! HEIC/HEIF and AVIF go through libheif (module `heif`).
 
 mod editable;
+mod heif;
 mod raster;
 
 pub use editable::{

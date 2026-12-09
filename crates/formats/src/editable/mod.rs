@@ -10,6 +10,7 @@
 //! ```
 
 mod containers;
+mod isobmff;
 mod payload;
 
 use std::collections::HashSet;
@@ -110,7 +111,7 @@ pub enum EditableError {
 impl fmt::Display for EditableError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnsupportedFormat => f.write_str("editable saving supports PNG, JPEG and WebP only"),
+            Self::UnsupportedFormat => f.write_str("editable saving supports PNG, JPEG, WebP and AVIF only"),
             Self::InvalidContainer(reason) => write!(f, "invalid image container: {reason}"),
             Self::InvalidPayload(reason) => write!(f, "damaged editable payload: {reason}"),
             Self::InvalidResources => f.write_str("resource data must match the document inventory exactly, with nonempty data and no duplicates"),
@@ -146,7 +147,7 @@ pub fn encode_editable(
 ) -> Result<Vec<u8>, EditableError> {
     if !matches!(
         format,
-        RasterFormat::Png | RasterFormat::Jpeg | RasterFormat::WebP
+        RasterFormat::Png | RasterFormat::Jpeg | RasterFormat::WebP | RasterFormat::Avif
     ) {
         return Err(EditableError::UnsupportedFormat);
     }
@@ -155,7 +156,11 @@ pub fn encode_editable(
     let flat = crate::encode(preview, format).map_err(EditableError::Raster)?;
     let flat = containers::prepare(flat, format, preview)?;
     let payload = payload::encode(editable, crc32fast::hash(&flat))?;
-    containers::embed(flat, format, &payload)
+    if format == RasterFormat::Avif {
+        isobmff::embed(flat, &payload)
+    } else {
+        containers::embed(flat, format, &payload)
+    }
 }
 
 fn validate_dimensions(document: &Document, width: u32, height: u32) -> Result<(), EditableError> {
@@ -170,7 +175,11 @@ fn validate_dimensions(document: &Document, width: u32, height: u32) -> Result<(
 /// Extract metadata without decoding the preview pixels. Recognized damaged or
 /// unsupported payloads are errors, not silently downgraded to flat images.
 pub fn extract_editable(bytes: &[u8]) -> Result<Option<EditableDocument>, EditableError> {
-    let extracted = containers::extract(bytes)?;
+    let extracted = if crate::heif::detect(bytes).is_some() {
+        isobmff::extract(bytes)?
+    } else {
+        containers::extract(bytes)?
+    };
     let Some(payload) = extracted.payload else {
         return Ok(None);
     };

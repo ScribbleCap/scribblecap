@@ -64,6 +64,9 @@ target (rustup installs both; the UI's `dev`, `build` and `test` scripts build t
 as WebAssembly first, so they need Rust too);
 Node version in `ui/.node-version`; pnpm version in `ui/package.json` (`packageManager`,
 use `corepack pnpm` if pnpm is not installed). Linux needs Tauri 2's system packages.
+All OSes need libheif ≥ 1.17 with libde265 and aom for HEIC/AVIF
+(`.github/scripts/install-libheif.sh` installs them; details in
+[docs/raster-formats.md](docs/raster-formats.md#heif-and-avif-through-libheif)).
 
 Run from the repository root. Build the UI first: the app embeds `ui/dist`, so Rust
 builds of `app` fail until it exists.

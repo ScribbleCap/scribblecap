@@ -12,6 +12,9 @@ publish.workspace = true
 scribblecap-core.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "tiff", "bmp", "gif"] }
 crc32fast = "1.5"
+# HEIC/HEIF/AVIF through the system libheif (>= 1.17): pkg-config on Linux/macOS,
+# vcpkg on Windows. See docs/raster-formats.md for codecs and licences.
+libheif-rs = { version = "3.0.0", default-features = false, features = ["v1_17"] }
 
 [lints]
 workspace = true

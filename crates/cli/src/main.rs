@@ -17,15 +17,16 @@ const USAGE: &str = "\
 Usage:
   scribblecap annotate <IMAGE> <DOCUMENT.json> -o <OUTPUT> [--format <FMT>]
       Attach an editable document to a plain image. The image becomes the
-      document's background; OUTPUT is a flattened, editable PNG/JPEG/WebP.
+      document's background; OUTPUT is a flattened, editable PNG/JPEG/WebP/AVIF.
   scribblecap render <EDITABLE> -o <OUTPUT> [--format <FMT>]
       Re-render an editable file's document into a plain flat image.
   scribblecap convert <INPUT> -o <OUTPUT> [--format <FMT>] [--flat]
       Change raster format. An embedded document is kept when OUTPUT is
-      PNG/JPEG/WebP (unless --flat); other targets are written flat.
+      PNG/JPEG/WebP/AVIF (unless --flat); other targets are written flat.
+      HEIC/HEIF inputs can be read but not written.
   scribblecap --version | --help
 
-FMT: png, jpeg (jpg), webp, tiff (tif), bmp, gif. Default: OUTPUT's extension.";
+FMT: png, jpeg (jpg), webp, tiff (tif), bmp, gif, avif. Default: OUTPUT's extension.";
 
 /// A failure: usage errors exit 2, operation errors exit 1.
 enum Failure {
@@ -146,6 +147,7 @@ fn parse_format(name: &str) -> Option<RasterFormat> {
         "tif" | "tiff" => RasterFormat::Tiff,
         "bmp" => RasterFormat::Bmp,
         "gif" => RasterFormat::Gif,
+        "avif" => RasterFormat::Avif,
         _ => return None,
     })
 }
@@ -158,13 +160,15 @@ fn media_type(format: RasterFormat) -> &'static str {
         RasterFormat::Tiff => "image/tiff",
         RasterFormat::Bmp => "image/bmp",
         RasterFormat::Gif => "image/gif",
+        RasterFormat::Heif => "image/heif",
+        RasterFormat::Avif => "image/avif",
     }
 }
 
 fn supports_editable(format: RasterFormat) -> bool {
     matches!(
         format,
-        RasterFormat::Png | RasterFormat::Jpeg | RasterFormat::WebP
+        RasterFormat::Png | RasterFormat::Jpeg | RasterFormat::WebP | RasterFormat::Avif
     )
 }
 

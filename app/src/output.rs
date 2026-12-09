@@ -243,7 +243,8 @@ fn format(path: &Path) -> Result<RasterFormat, String> {
         "tif" | "tiff" => Ok(RasterFormat::Tiff),
         "bmp" => Ok(RasterFormat::Bmp),
         "gif" => Ok(RasterFormat::Gif),
-        _ => Err("Choose a PNG, JPEG, WebP, TIFF, BMP or GIF filename extension.".into()),
+        "avif" => Ok(RasterFormat::Avif),
+        _ => Err("Choose a PNG, JPEG, WebP, AVIF, TIFF, BMP or GIF filename extension.".into()),
     }
 }
 /// Editable saves must never silently discard annotations in a flat-only container.
@@ -279,6 +280,7 @@ const EXPORT_FORMATS: FileFilters = &[
     ("PNG image", &["png"]),
     ("JPEG image", &["jpg", "jpeg"]),
     ("WebP image (smaller, keeps transparency)", &["webp"]),
+    ("AVIF image (smallest, keeps transparency)", &["avif"]),
     ("TIFF image", &["tif", "tiff"]),
     ("BMP image", &["bmp"]),
     ("GIF image", &["gif"]),
@@ -775,7 +777,7 @@ mod tests {
         )
         .unwrap()
         .preview;
-        for extension in ["png", "jpg", "webp", "tiff", "bmp", "gif"] {
+        for extension in ["png", "jpg", "webp", "avif", "tiff", "bmp", "gif"] {
             let path = directory.path().join(format!("test.{extension}"));
             atomic_save(
                 &path,
@@ -795,7 +797,8 @@ mod tests {
                 i16::from(center[0]) - i16::from(center[1]) > 60,
                 "{extension}: {center:?}"
             );
-            if extension != "jpg" {
+            // JPEG and AVIF are lossy.
+            if !matches!(extension, "jpg" | "avif") {
                 assert_eq!(opened.raster.image, image);
             }
             atomic_save(
@@ -871,7 +874,12 @@ mod tests {
             vec![],
         )
         .unwrap();
-        for format in [RasterFormat::Png, RasterFormat::Jpeg, RasterFormat::WebP] {
+        for format in [
+            RasterFormat::Png,
+            RasterFormat::Jpeg,
+            RasterFormat::WebP,
+            RasterFormat::Avif,
+        ] {
             let bytes = encode(&image, format, Some(&editable)).unwrap();
             assert_eq!(
                 scribblecap_formats::open(&bytes).unwrap().editable,

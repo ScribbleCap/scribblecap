@@ -3,7 +3,7 @@ use std::io::Cursor;
 
 use image::{ExtendedColorType, ImageDecoder, ImageFormat, ImageReader};
 
-/// Raster containers supported by the first release.
+/// Supported raster containers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RasterFormat {
     Png,
@@ -12,17 +12,22 @@ pub enum RasterFormat {
     Tiff,
     Bmp,
     Gif,
+    /// HEIC and other non-AVIF HEIF files. Read-only.
+    Heif,
+    Avif,
 }
 
 impl RasterFormat {
-    fn image_format(self) -> ImageFormat {
+    /// The `image` crate codec for formats it writes; HEIF-family formats use libheif.
+    fn image_format(self) -> Option<ImageFormat> {
         match self {
-            Self::Png => ImageFormat::Png,
-            Self::Jpeg => ImageFormat::Jpeg,
-            Self::WebP => ImageFormat::WebP,
-            Self::Tiff => ImageFormat::Tiff,
-            Self::Bmp => ImageFormat::Bmp,
-            Self::Gif => ImageFormat::Gif,
+            Self::Png => Some(ImageFormat::Png),
+            Self::Jpeg => Some(ImageFormat::Jpeg),
+            Self::WebP => Some(ImageFormat::WebP),
+            Self::Tiff => Some(ImageFormat::Tiff),
+            Self::Bmp => Some(ImageFormat::Bmp),
+            Self::Gif => Some(ImageFormat::Gif),
+            Self::Heif | Self::Avif => None,
         }
     }
 
@@ -92,7 +97,11 @@ pub struct DecodedRaster {
 pub enum RasterError {
     InvalidPixels,
     UnsupportedFormat,
+    /// The format can be opened but not written (HEIC/HEIF).
+    ReadOnlyFormat,
     Codec(image::ImageError),
+    /// libheif failed to read or write a HEIF-family file.
+    Heif(String),
 }
 
 impl fmt::Display for RasterError {
@@ -102,9 +111,13 @@ impl fmt::Display for RasterError {
                 f.write_str("expected nonzero dimensions and exactly width * height * 4 RGBA bytes")
             }
             Self::UnsupportedFormat => f.write_str(
-                "unsupported raster format (expected PNG, JPEG, WebP, TIFF, BMP or GIF)",
+                "unsupported raster format (expected PNG, JPEG, WebP, TIFF, BMP, GIF, HEIC/HEIF or AVIF)",
             ),
+            Self::ReadOnlyFormat => {
+                f.write_str("HEIC/HEIF images can be opened but not written; choose AVIF instead")
+            }
             Self::Codec(error) => write!(f, "raster codec: {error}"),
+            Self::Heif(error) => write!(f, "HEIF/AVIF codec: {error}"),
         }
     }
 }
@@ -126,8 +139,13 @@ impl From<image::ImageError> for RasterError {
 
 /// Decode by file signature, not extension, using the codec's default resource
 /// limits. EXIF orientation is applied before returning RGBA8 pixels. GIF input
-/// yields the first frame only; multi-page TIFF yields its first image.
+/// yields the first frame only; multi-page TIFF yields its first image. HEIC/HEIF
+/// and AVIF yield the primary image, with HEIF's own rotation/mirroring applied.
 pub fn decode(bytes: &[u8]) -> Result<DecodedRaster, RasterError> {
+    if let Some(format) = crate::heif::detect(bytes) {
+        let image = crate::heif::decode(bytes)?;
+        return Ok(DecodedRaster { format, image });
+    }
     let detected = image::guess_format(bytes).map_err(|_| RasterError::UnsupportedFormat)?;
     let format = RasterFormat::from_image_format(detected)?;
     let reader = ImageReader::with_format(Cursor::new(bytes), detected);
@@ -152,8 +170,14 @@ pub fn decode(bytes: &[u8]) -> Result<DecodedRaster, RasterError> {
 /// Encode a flat image with no copied metadata or editable payload.
 /// PNG, WebP (lossless), TIFF and BMP retain RGBA8. JPEG uses quality 90 and
 /// composites transparency against white. GIF quantizes to at most 256 colors
-/// with binary transparency; it writes one frame.
+/// with binary transparency; it writes one frame. AVIF is lossy (quality 90,
+/// 4:4:4) and keeps alpha. HEIC/HEIF is read-only.
 pub fn encode(image: &RasterImage, format: RasterFormat) -> Result<Vec<u8>, RasterError> {
+    let image_format = match format {
+        RasterFormat::Avif => return crate::heif::encode_avif(image),
+        RasterFormat::Heif => return Err(RasterError::ReadOnlyFormat),
+        other => other.image_format().ok_or(RasterError::UnsupportedFormat)?,
+    };
     let mut output = Cursor::new(Vec::new());
     if format == RasterFormat::Jpeg {
         let rgb: Vec<u8> = image
@@ -181,7 +205,7 @@ pub fn encode(image: &RasterImage, format: RasterFormat) -> Result<Vec<u8>, Rast
             image.width,
             image.height,
             ExtendedColorType::Rgba8,
-            format.image_format(),
+            image_format,
         )?;
     }
     Ok(output.into_inner())
