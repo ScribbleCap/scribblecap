@@ -101,3 +101,12 @@ switching, drawing, ignoring a click, selecting, moving, resizing, nudging, dele
 Space-panning, and undo/redo of each edit. `cargo test -p scribblecap-core-wasm` covers the protocol
 natively. Manual check: run `pnpm --dir ui tauri dev`, open an image and draw each
 shape.
+
+## Per-page PDF sessions
+
+`selectPage` accepts a zero-based `page` below 10,000 and `canvas: [width,height]`.
+It retains the current document, IDs and undo/redo stack and returns the selected
+page's restored elements/history state. An existing page cannot change canvas
+size. `pageDocuments` returns a map of visited page indices to validated document
+JSON strings, with runtime background identities removed. `reset` clears all pages.
+Neither operation loads PDF bytes or introduces UI/OS code into core.

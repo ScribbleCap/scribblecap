@@ -26,6 +26,8 @@ export interface HistoryState { canUndo: boolean; canRedo: boolean }
 export interface Restored extends HistoryState { backgroundRevision: number; elements: { id: string; shape: Shape; paths: WirePath[] }[] | null }
 
 export interface Core {
+  selectPage(page: number, width: number, height: number): Restored;
+  pageDocuments(): Record<string, string>;
   setBackgroundRevision(revision: number): void;
   filterPoints(points: Pt[]): Pt[];
   reset(width: number, height: number): void;
@@ -73,6 +75,8 @@ export async function createCore(bytes: BufferSource): Promise<Core> {
   }
 
   return {
+    selectPage: (page, width, height) => restore(call({op: 'selectPage', page, canvas: [width, height]}) as Restored),
+    pageDocuments: () => call({op: 'pageDocuments'}) as Record<string, string>,
     setBackgroundRevision: revision => { call({ op: 'setBackgroundRevision', revision }); },
     filterPoints: points => call({ op: 'filterPoints', points }) as Pt[],
     reset: (width, height) => { call({ op: 'reset', canvas: [width, height] }); },
