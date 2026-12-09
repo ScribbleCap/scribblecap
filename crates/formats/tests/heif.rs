@@ -99,7 +99,14 @@ fn opaque_avif_has_no_alpha_plane_and_decodes_opaque() {
     let context = HeifContext::read_from_bytes(&bytes).unwrap();
     assert!(!context.primary_image_handle().unwrap().has_alpha_channel());
     let decoded = decode(&bytes).unwrap().image;
-    assert!(decoded.pixels().chunks_exact(4).all(|p| p[3] == 255));
+    assert!(
+        decoded
+            .pixels()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p[3] == 255)
+    );
     assert_close(&decoded, &image);
 }
 
