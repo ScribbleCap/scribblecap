@@ -20,9 +20,41 @@ existing parameters using floating-point coordinates; the schema stays version 1
 Text, stamp motifs and step digits stay upright and readable during flips and
 quarter turns. Resize scales positions independently in each axis, and scales
 stroke widths, text font/wrap sizes and badge diameters by `sqrt(sx*sy)` to preserve
-their proportions. Expand shifts every annotation by the image offset. See
-[decision 0020](decisions/0020-canvas-transform-annotations.md) for each element's
-mapping and inverse-test tolerance.
+their proportions. Expand shifts every annotation by the image offset.
+
+## Annotation mapping
+
+Transforms rewrite the stored parameters; no transform matrix is added to the
+document, so a transformed file is an ordinary version 1 document. This is the
+hard-to-reverse choice: once saved, the original coordinates are gone, except
+through Undo in the same session. For an image of `w` × `h` pixels, a point maps as:
+
+| Operation | Point `(x, y)` becomes |
+|---|---|
+| Crop at `(cx, cy)` | `(x - cx, y - cy)` |
+| Expand with image offset `(ox, oy)` | `(x + ox, y + oy)` |
+| Resize to `W` × `H` | `(x * W / w, y * H / h)` |
+| Rotate clockwise | `(h - y, x)` |
+| Rotate counterclockwise | `(y, w - x)` |
+| Flip horizontally | `(w - x, y)` |
+| Flip vertically | `(x, h - y)` |
+
+- **Arrows and lines** map both ends; **freehand** maps every point.
+- **Rectangles and ellipses** map two opposite corners and store the normalised
+  bounding box, so a quarter turn swaps width and height.
+- **Text and labels** keep their reading direction: the centre of the text bounds
+  moves, and the origin is shifted so the new bounds share that centre. Attached
+  labels keep their `attachedTo` link.
+- **Stamps and step badges** move their centre. A stamp's speech tail angle
+  turns with the canvas (+90° clockwise, −90° counterclockwise, `180° − a` for a
+  horizontal flip, `−a` for a vertical one); motifs and step digits stay upright.
+- Only Resize changes sizes: stroke width, corner radius, font size, wrap width
+  and diameter are multiplied by `sqrt(W/w × H/h)`.
+
+Applying an operation and then its inverse (for example clockwise then
+counterclockwise, or resize there and back) returns every parameter to within
+1e-9 (plus a 1e-12 relative term); `crates/core/tests/canvas_document.rs` checks this for every
+element type.
 
 A crop that clips annotations opens a confirmation dialog showing wholly hidden
 and partly clipped counts. Annotations are kept by default, including those outside
@@ -47,6 +79,7 @@ images opened from disk and annotations created in the current session work.
 Validation covers every element type under all seven transforms, inverse geometry
 within the documented tolerance, exact pixel permutations, crop deletion/cascades,
 one-step document history, native background/privacy restoration, editable PNG
-round trips and UI history/control behavior. Golden renders in
+round trips and UI history/control behavior; `ui/src/App.test.ts` applies each of the
+seven operations through the Canvas controls and checks one undo step and an exact redo. Golden renders in
 `crates/core/tests/golden/canvas/` cover a document with every element after each
 operation; the test writes `target/preview/canvas-transforms.png` for review.

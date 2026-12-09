@@ -97,7 +97,7 @@ is duplicated in the UI. See [app-shell.md](app-shell.md).
 - Round-trip tests: open → save → open gives an identical document, for every format.
 - CI on Linux, Windows, macOS for every change.
 
-Canvas transforms (decision 0020) use the pure `core::canvas_document` parameter
+Canvas transforms ([canvas-transforms.md](canvas-transforms.md)) use the pure `core::canvas_document` parameter
 mapper and `core::canvas` raster operations. WASM commits one document history entry
 with a runtime background revision; the native session store shared with privacy
 edits retains matching exact rasters. These runtime identities are stripped from
