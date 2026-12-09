@@ -2,6 +2,7 @@
   import fontLicense from './licenses/NotoSans-OFL.txt?raw';
   import { titlebarMenus } from './lib/titlebar-menus';
   import { onMount, onDestroy } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { listen } from '@tauri-apps/api/event';
   import * as background from './lib/background';
   import * as bridge from './lib/bridge';
@@ -109,14 +110,15 @@
   let canUndo = $state(false);
   let canRedo = $state(false);
   // Unsaved work: any change since the last load or Save (see lib/dirty.ts).
-  const tracker = createDirtyTracker();
+  let tracker = createDirtyTracker();
+  const pdfTrackers = new SvelteMap<number, ReturnType<typeof createDirtyTracker>>();
   let dirty = $state(false);
   let prompt = $state.raw<((choice: 'save' | 'discard' | 'cancel') => void) | null>(null);
   let settingsOpen = $state(false);
   let quitting = false;
   let canvasDialog = $state(false);
   const modal = $derived(!!prompt || settingsOpen || canvasDialog);
-  const syncDirty = () => { dirty = tracker.dirty; };
+  const syncDirty = () => { dirty = tracker.dirty || [...pdfTrackers.values()].some(page => page.dirty); };
   const paths2d = new WeakMap<WirePath, Path2D>();
   const zoomLabel = $derived(view.scale * 100 < 1 ? `${(view.scale * 100).toPrecision(2)}%` : `${Math.round(view.scale * 100)}%`);
   let clipped = $state({ hidden: 0, partial: 0 });
@@ -172,9 +174,11 @@
       core.reset(next.width, next.height);
       browserBackgrounds.clear(); nextBrowserRevision = 0; clipped = { hidden: 0, partial: 0 };
       items = []; selected = null; gesture = null; canUndo = false; canRedo = false;
+      pdfTrackers.clear(); tracker = createDirtyTracker();
+      if (next.pdf) { core.selectPage(next.pdf.page, next.width, next.height); pdfTrackers.set(next.pdf.page, tracker); }
       tracker.reset(); syncDirty();
       source = nextSource; image = next;
-      if (next.pdf) { tool = 'select'; privacyMode = null; }
+      if (next.pdf) { privacyMode = null; }
       view = fitViewport(next, area); fitted = true;
       document.title = `${next.name} — ScribbleCap`;
     } catch (cause) {
@@ -221,9 +225,21 @@
     if (bridge.desktop) void replaceWith(bridge.openImage);
     else void confirmReplace().then(ok => { if (ok && alive) fileInput.click(); });
   }
-  function changePdfPage(page: number) {
+  async function changePdfPage(page: number) {
     const info = image?.pdf;
-    if (info && page >= 0 && page < info.pages.length && page !== info.page) void load(() => bridge.pdfPage(info, page));
+    if (!info || !core || busy || gesture || page < 0 || page >= info.pages.length || page === info.page) return;
+    finishText(); busy = true; error = '';
+    try {
+      const next = await bridge.pdfPage(info, page);
+      if (!alive) return;
+      const nextSource = rasterCanvas(next);
+      const restored = core.selectPage(page, next.width, next.height);
+      items = measured(restored.elements ?? []); selected = null; gesture = null;
+      ({canUndo,canRedo} = restored);
+      tracker = pdfTrackers.get(page) ?? createDirtyTracker(); pdfTrackers.set(page, tracker);
+      image = next; source = nextSource; view = fitViewport(next,area); fitted = true; syncDirty();
+    } catch (cause) { report(cause); }
+    finally { if (alive) busy = false; }
   }
   function startCapture(mode: capture.CaptureMode) { void replaceWith(() => capture.captureImage(mode)); }
   function startTimer(seconds: number) { void replaceWith(() => capture.captureTimer(seconds)); }
@@ -385,7 +401,7 @@
     apply(item.id, translate(item.shape, dx, dy));
     for (const label of labelsOf(item.id)) apply(label.id, translate(label.original, dx, dy));
   }
-  function chooseTool(next: Tool) { if (!image?.pdf && !gesture && !busy) { finishText(); privacyMode = null; tool = next; outputStatus = `${next} tool selected`; } }
+  function chooseTool(next: Tool) { if (!gesture && !busy) { finishText(); privacyMode = null; tool = next; outputStatus = `${next} tool selected`; } }
   function changeStyle(next: typeof style) {
     if (gesture || busy) return;
     style = next;
@@ -521,7 +537,7 @@
     if (image?.pdf) {
       if (event.key === 'PageDown') { event.preventDefault(); changePdfPage(image.pdf.page + 1); }
       if (event.key === 'PageUp') { event.preventDefault(); changePdfPage(image.pdf.page - 1); }
-      return;
+      if (event.key === 'PageUp' || event.key === 'PageDown' || key === 'p' || key === 'x') return;
     }
     if ((key === 'p' || key === 'x') && bridge.desktop) { event.preventDefault(); privacyMode = key === 'p' ? 'pixelate' : 'redact'; selected = null; return; }
     if (event.key === '[' || event.key === ']') {
@@ -542,7 +558,7 @@
     if (editableTarget(event.target)) return;
     if (event.key === ' ') spaceHeld = false;
     // Nudges held down or repeated end as one step when the arrow key is released.
-    if (!image?.pdf && event.key.startsWith('Arrow')) commit();
+    if (event.key.startsWith('Arrow')) commit();
   }
   function onWheel(event: WheelEvent) {
     if (!image) return;
@@ -560,7 +576,7 @@
     if (editing) { event.preventDefault(); finishText(); return; }
     stage.focus(); event.preventDefault(); stage.setPointerCapture(event.pointerId);
     const id = event.pointerId;
-    if (image.pdf || event.button === 1 || spaceHeld) { gesture = { kind: 'pan', id, x: event.clientX, y: event.clientY }; return; }
+    if (event.button === 1 || spaceHeld) { gesture = { kind: 'pan', id, x: event.clientX, y: event.clientY }; return; }
     const p = toImage(event);
     if (privacyMode) { gesture = { kind: 'privacy', id, from: p, to: p, operation: privacyMode }; return; }
     const handle = handleAt(event);
@@ -820,7 +836,7 @@
     <div class="right-actions">
       <div class="tools" role="toolbar" tabindex="-1" aria-label="Tools" onkeydown={toolbarKey}>
         {#each TOOLS as t (t.tool)}
-          <button class="tool" class:shape-tool={SHAPES.includes(t.tool)} tabindex={!privacyMode && tool === t.tool ? 0 : -1} aria-keyshortcuts={t.key} aria-label={t.label} aria-pressed={!privacyMode && tool === t.tool} title={`${t.label} (${t.key})`} disabled={!image || busy || !!image.pdf} onclick={() => chooseTool(t.tool)}>
+          <button class="tool" class:shape-tool={SHAPES.includes(t.tool)} tabindex={!privacyMode && tool === t.tool ? 0 : -1} aria-keyshortcuts={t.key} aria-label={t.label} aria-pressed={!privacyMode && tool === t.tool} title={`${t.label} (${t.key})`} disabled={!image || busy} onclick={() => chooseTool(t.tool)}>
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </button>
         {/each}
@@ -830,7 +846,7 @@
           </summary>
           {#if shapesOpen}<div class="shape-list">
             {#each TOOLS.filter(t => SHAPES.includes(t.tool)) as t (t.tool)}
-              <button class="tool" aria-label={t.label} aria-pressed={!privacyMode && tool === t.tool} title={`${t.label} (${t.key})`} disabled={!image || busy || !!image.pdf} onclick={() => { chooseTool(t.tool); shapesOpen = false; shapesSummary?.focus(); }}>
+              <button class="tool" aria-label={t.label} aria-pressed={!privacyMode && tool === t.tool} title={`${t.label} (${t.key})`} disabled={!image || busy} onclick={() => { chooseTool(t.tool); shapesOpen = false; shapesSummary?.focus(); }}>
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
               </button>
             {/each}
@@ -842,15 +858,15 @@
           </button>
         {/each}
       </div>
-      <label class="compact-tools">Tool <select value={privacyMode ?? tool} disabled={!image || busy || !!image.pdf} onchange={(event) => { const v = event.currentTarget.value; if (v === 'pixelate' || v === 'redact') { if (!gesture) { privacyMode = v; selected = null; } } else chooseTool(v as Tool); }}>{#each TOOLS as t (t.tool)}<option value={t.tool}>{t.label} ({t.key})</option>{/each}{#each PRIVACY_TOOLS as p (p.mode)}<option value={p.mode} disabled={!bridge.desktop}>{p.label} ({p.key})</option>{/each}</select></label>
-      <StyleControls {style} disabled={!image || busy || !!image.pdf || !!gesture} change={changeStyle}>
+      <label class="compact-tools">Tool <select value={privacyMode ?? tool} disabled={!image || busy} onchange={(event) => { const v = event.currentTarget.value; if (v === 'pixelate' || v === 'redact') { if (!gesture) { privacyMode = v; selected = null; } } else chooseTool(v as Tool); }}>{#each TOOLS as t (t.tool)}<option value={t.tool}>{t.label} ({t.key})</option>{/each}{#each PRIVACY_TOOLS as p (p.mode)}<option value={p.mode} disabled={!bridge.desktop || !!image?.pdf}>{p.label} ({p.key})</option>{/each}</select></label>
+      <StyleControls {style} disabled={!image || busy || !!gesture} change={changeStyle}>
         {#snippet extra()}{#if tool === 'text'}<label class="text-style-choice">Text style <select bind:value={textStyle}><option value="plain">Plain</option><option value="bubble">Speech bubble</option><option value="label">Label on a shape</option></select></label>{/if}{#if tool === 'stamp'}<label class="stamp-choice">Stamp artwork <select bind:value={stamp}><option value="signal-check">Signal check</option><option value="signal-alert">Signal alert</option><option value="signal-spark">Signal spark</option></select></label>{/if}{/snippet}
       </StyleControls>
       <details class="more-actions">
         <summary aria-label="More: canvas, annotations and privacy" title="More">⋯</summary>
         <div class="more-panel">
           <CanvasControls image={image?.pdf ? null : image} busy={busy || !!gesture} preview={previewCanvas} apply={transformCanvas} dialogChanged={(open) => canvasDialog = open} />
-          <AnnotationControls {items} {selected} {tool} disabled={!image || busy || !!image.pdf || !!gesture} add={addByKeyboard} select={selectByKeyboard} resize={resizeByKeyboard} />
+          <AnnotationControls {items} {selected} {tool} disabled={!image || busy || !!gesture} add={addByKeyboard} select={selectByKeyboard} resize={resizeByKeyboard} />
           <PrivacyControls {image} disabled={!!image?.pdf || busy || !!gesture || !bridge.desktop} apply={privacyEdit} />
         </div>
       </details>
@@ -866,7 +882,7 @@
   {#if privacyMode}<p class="privacy-notice">Drag over the area to {privacyMode}. <span>Esc to stop</span></p>{/if}
   {#if clipped.hidden || clipped.partial}<p aria-live="polite">{clipped.hidden} hidden and {clipped.partial} partly clipped annotations remain editable and in saved files. Expand the canvas or Undo to reveal them.</p>{/if}
   {#if error}<div class="error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label="Dismiss error">×</button></div>{/if}
-  {#if image?.pdf}<p class="privacy-notice">Read-only PDF preview · Export flat saves this page as PNG.</p>{/if}
+  {#if image?.pdf}<p class="privacy-notice">PDF annotations stay in this session. Export flat saves the current page as PNG.</p>{/if}
   <div class="workspace">
     {#if image?.pdf}<PdfPages info={image.pdf} {busy} select={changePdfPage} />{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (The viewport is focusable for keyboard editing and panning; toolbar buttons provide zoom.) -->

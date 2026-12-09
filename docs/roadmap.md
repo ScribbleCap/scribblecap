@@ -218,7 +218,9 @@ PDF annotation (was M3). Adds the `pdf` crate.
 - [~] **M6-3 Open and render PDFs** (PDFium), page thumbnails, page navigation.
   Read-only viewing implemented; native desktop checklist remains in
   [pdf.md](pdf.md). Page editing and PDF saving remain separate milestones.
-- [ ] **M6-4 Annotate pages** with all M2 tools.
+- [~] **M6-4 Annotate pages** with the M2 drawing tools. Per-page annotations,
+  selection and undo/redo survive navigation; native desktop checks remain in
+  [pdf.md](pdf.md). PDF content redaction follows in M6-6.
 - [ ] **M6-5 Save as standard annotations** with appearance streams + embedded document,
   as an incremental update. Done when: output checked in Acrobat Reader, macOS Preview,
   Chrome, Firefox, Okular (screenshots in PR).

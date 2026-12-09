@@ -13,6 +13,14 @@ pub struct Editor {
     document: Document,
     history: History,
     next_id: u64,
+    page: Option<u16>,
+    pages: std::collections::BTreeMap<u16, PageSession>,
+}
+
+struct PageSession {
+    document: Document,
+    history: History,
+    next_id: u64,
 }
 
 #[derive(Deserialize)]
@@ -22,6 +30,11 @@ enum Request {
     Reset {
         canvas: Size,
     },
+    SelectPage {
+        page: u16,
+        canvas: Size,
+    },
+    PageDocuments,
     /// Session-only background identity, tracked by the ordinary undo history.
     SetBackgroundRevision {
         revision: u32,
@@ -86,6 +99,8 @@ impl Default for Editor {
             history: History::new(document.clone()),
             document,
             next_id: 1,
+            page: None,
+            pages: Default::default(),
         }
     }
 }
@@ -151,6 +166,53 @@ impl Editor {
                     json!({"wouldChange":would_change,"backgroundRevision":revision.unwrap_or(0),"elements":elements,"canvas":result.document.canvas,"report":result.report,"changed":changed,"canUndo":self.history.can_undo(),"canRedo":self.history.can_redo()}),
                 )
             }
+            Request::SelectPage { page, canvas } => {
+                if page >= 10_000 {
+                    return Err("Invalid page number".into());
+                }
+                let document = Document::new(canvas);
+                document.validate().map_err(|e| e.to_string())?;
+                if self.page != Some(page) {
+                    if let Some(existing) = self.pages.get(&page)
+                        && existing.document.canvas != canvas
+                    {
+                        return Err("The page canvas changed".into());
+                    }
+                    let next = self.pages.remove(&page).unwrap_or_else(|| PageSession {
+                        history: History::new(document.clone()),
+                        document,
+                        next_id: 1,
+                    });
+                    let previous = PageSession {
+                        document: std::mem::replace(&mut self.document, next.document),
+                        history: std::mem::replace(&mut self.history, next.history),
+                        next_id: std::mem::replace(&mut self.next_id, next.next_id),
+                    };
+                    if let Some(previous_page) = self.page {
+                        self.pages.insert(previous_page, previous);
+                    }
+                    self.page = Some(page);
+                } else if self.document.canvas != canvas {
+                    return Err("The page canvas changed".into());
+                }
+                self.restore(Some(self.document.clone()))
+            }
+            Request::PageDocuments => {
+                let mut documents = serde_json::Map::new();
+                for (page, session) in &self.pages {
+                    documents.insert(
+                        page.to_string(),
+                        Value::String(output_document(&session.document)?),
+                    );
+                }
+                if let Some(page) = self.page {
+                    documents.insert(
+                        page.to_string(),
+                        Value::String(output_document(&self.document)?),
+                    );
+                }
+                Ok(Value::Object(documents))
+            }
             Request::SetBackgroundRevision { revision } => {
                 let id = scribblecap_core::ResourceId(format!("session-background-{revision}"));
                 self.document.background = Some(scribblecap_core::Background {
@@ -180,6 +242,8 @@ impl Editor {
                 self.history = History::new(document.clone());
                 self.document = document;
                 self.next_id = 1;
+                self.page = None;
+                self.pages.clear();
                 Ok(Value::Null)
             }
             Request::Add { shape } => {
@@ -243,16 +307,7 @@ impl Editor {
                 let state = self.history.redo();
                 self.restore(state)
             }
-            Request::Document => {
-                // Runtime background identities participate in undo, never in output.
-                let mut document = self.document.clone();
-                document.background = None;
-                document.resources.clear();
-                document
-                    .to_json()
-                    .map(Value::String)
-                    .map_err(|e| e.to_string())
-            }
+            Request::Document => output_document(&self.document).map(Value::String),
         }
     }
 
@@ -336,6 +391,13 @@ fn paths(shape: &Shape) -> Result<Vec<WirePath>, String> {
         .collect())
 }
 
+fn output_document(document: &Document) -> Result<String, String> {
+    let mut document = document.clone();
+    document.background = None;
+    document.resources.clear();
+    document.to_json().map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +406,48 @@ mod tests {
         let response: Value = serde_json::from_str(&editor.handle(&request.to_string())).unwrap();
         assert!(response.get("error").is_none(), "{response}");
         response["ok"].clone()
+    }
+
+    #[test]
+    fn page_switch_keeps_independent_elements_ids_and_undo() {
+        let mut editor = Editor::default();
+        ok(
+            &mut editor,
+            json!({"op":"selectPage","page":0,"canvas":[200,300]}),
+        );
+        ok(&mut editor, json!({"op":"add","shape":arrow()}));
+        ok(&mut editor, json!({"op":"commit"}));
+        let empty = ok(
+            &mut editor,
+            json!({"op":"selectPage","page":1,"canvas":[300,200]}),
+        );
+        assert_eq!(empty["elements"].as_array().unwrap().len(), 0);
+        assert_eq!(empty["canUndo"], false);
+        ok(&mut editor, json!({"op":"add","shape":arrow()}));
+        ok(&mut editor, json!({"op":"commit"}));
+        ok(&mut editor, json!({"op":"undo"}));
+        let first = ok(
+            &mut editor,
+            json!({"op":"selectPage","page":0,"canvas":[200,300]}),
+        );
+        assert_eq!(first["elements"].as_array().unwrap().len(), 1);
+        assert_eq!(first["canUndo"], true);
+        let second = ok(
+            &mut editor,
+            json!({"op":"selectPage","page":1,"canvas":[300,200]}),
+        );
+        assert_eq!(second["canRedo"], true);
+        assert_eq!(
+            ok(&mut editor, json!({"op":"redo"}))["elements"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let documents = ok(&mut editor, json!({"op":"pageDocuments"}));
+        assert_eq!(documents.as_object().unwrap().len(), 2);
+        ok(&mut editor, json!({"op":"reset","canvas":[10,10]}));
+        assert_eq!(ok(&mut editor, json!({"op":"pageDocuments"})), json!({}));
     }
 
     fn arrow() -> Value {
