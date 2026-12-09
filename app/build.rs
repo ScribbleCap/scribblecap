@@ -20,6 +20,8 @@ const COMMANDS: &[&str] = &[
     "shell_begin_drag",
     "shell_cancel_drag",
     "shell_get_settings",
+    "shell_set_preferences",
+    "shell_reset_settings",
     "shell_set_auto_save",
     "shell_choose_capture_folder",
     "shell_capture_state",

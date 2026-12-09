@@ -175,7 +175,7 @@ pub fn close_requested(app: &AppHandle) {
         .state::<crate::settings::SettingsState>()
         .0
         .lock()
-        .map(|s| s.keep_running)
+        .map(|s| s.stays_in_tray())
         .unwrap_or(false);
     let tray = app
         .state::<Runtime>()
@@ -384,6 +384,11 @@ pub fn theme_changed(app: &AppHandle) {
         let _ = tray.set_icon(Some(tray_image(dark)));
     }
 }
+pub fn tray_visible(app: &AppHandle, visible: bool) {
+    if let Some(tray) = app.tray_by_id("scribblecap-tray") {
+        let _ = tray.set_visible(visible);
+    }
+}
 pub fn dock_policy(app: &AppHandle, hide: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -423,7 +428,7 @@ pub fn initialize(app: &AppHandle) {
         let _=worker.run_on_main_thread(move||{
             if let Err(error)=install_tray(&handle,available){if let Ok(mut status)=handle.state::<Runtime>().status.lock(){status.tray_note=Some(error);}}
             else if !available && let Ok(mut status)=handle.state::<Runtime>().status.lock(){status.tray_note=Some("This desktop has no StatusNotifier/AppIndicator tray. Closing the editor will quit; capture remains available in the editor.".into());}
-            let hide=handle.state::<crate::settings::SettingsState>().0.lock().map(|s|s.hide_dock_icon).unwrap_or(false);let _=dock_policy(&handle,hide);
+            let (hide,show)=handle.state::<crate::settings::SettingsState>().0.lock().map(|s|(s.hide_dock_icon,s.show_tray_icon)).unwrap_or((false,true));tray_visible(&handle,show);let _=dock_policy(&handle,hide&&show);
         });
         let hotkey = worker
             .state::<crate::settings::SettingsState>()
