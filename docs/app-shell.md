@@ -304,3 +304,37 @@ before sharing when needed.
 Automated checks cover SCOP framing, flat rendering, temporary file naming and
 cleanup, the command capability, Linux visibility and UI error handling. Native
 panel checks have not been completed in the agent environment.
+
+## Settings (M5-2)
+
+Settings are one JSON file, `settings.json` in the app config directory, written
+atomically by `app/src/settings.rs`. A missing or corrupt file gives the defaults;
+unknown keys are ignored and missing keys take their default, so older and newer
+versions can share a file. Each preference below is saved as soon as it changes.
+
+| Setting | Key | Default | Effect |
+|---|---|---|---|
+| Theme | `theme` | `system` | `system`, `light` or `dark`. Sets the native window theme (title bar, menus) and `data-theme` on the page root, which overrides the system scheme in `style.css`. |
+| Default colour | `toolColor` | `#e5194a` | Colour new annotations start with. |
+| Default size | `toolWidth` | `6` | Stroke size new annotations start with (2, 4, 6, 10 or 16). |
+| Default export format | `exportFormat` | `png` | `png`, `jpeg` or `webp`: the format the Export dialog opens on. Save still always writes an editable PNG. |
+| Hide ScribbleCap while capturing | `hideEditorOnCapture` | `true` | Off keeps the editor window on screen so it appears in the capture. |
+| Show tray/menu-bar icon | `showTrayIcon` | `true` | Off hides the icon. Closing the window then quits, and the Dock icon cannot be hidden, so the app is never left running with no way to reach it. |
+
+Changing the default colour or size also changes the current tool style. An invalid
+colour or size in the file falls back to its default. **Reset to defaults** asks
+first, then restores every setting, including the capture folder and the global
+shortcut. JPEG export quality is fixed at 90.
+
+HiDPI: the canvas backing store is sized by `devicePixelRatio`. The ratio is now
+re-read when the window moves to a display with another scale factor, not only when
+the window is resized.
+
+Native checks still to record on each OS:
+
+- Theme: Light and Dark each change the title bar and the page together and survive a
+  restart; Match system follows the OS setting live.
+- Tray icon: hiding and showing it works without a restart (Linux tray hosts vary);
+  with it hidden, closing the window quits.
+- HiDPI: drag the window between a 1x and a 2x display; the image and annotations
+  stay sharp without resizing the window. On Windows also try 125% and 150% scaling.

@@ -124,12 +124,25 @@ fn show_editor(app: &AppHandle) {
 
 /// Hide only the editor window (never the whole app) and wait until it is gone.
 fn hide_editor(app: &AppHandle) -> EditorHidden<impl FnMut() + use<>> {
-    if let Some(window) = app.get_webview_window("main") {
+    // Settings can keep the editor on screen so it appears in the capture.
+    let hide = app
+        .state::<crate::settings::SettingsState>()
+        .0
+        .lock()
+        .map(|s| s.hide_editor_on_capture)
+        .unwrap_or(true);
+    if hide && let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
     let shown = app.clone();
-    let guard = EditorHidden::new(move || show_editor(&shown));
-    std::thread::sleep(Duration::from_millis(HIDE_SETTLE_MS));
+    let guard = EditorHidden::new(move || {
+        if hide {
+            show_editor(&shown)
+        }
+    });
+    if hide {
+        std::thread::sleep(Duration::from_millis(HIDE_SETTLE_MS));
+    }
     guard
 }
 

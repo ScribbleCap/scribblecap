@@ -128,7 +128,7 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
 - [x] **M2-8 Pixelate and redact** (destructive; original replaced in stored resource).
   Background-only privacy edits preserve annotations and session undo;
   extraction regression tests cover current-resource-only saves.
-- [~] **M2-9 Copy, drag-out, save / save as** in every supported format.
+- [ ] **M2-9 Copy, drag-out, save / save as** in every supported format.
   Current annotations render through core. Save writes an editable PNG and never
   replaces an opened photo; Export writes a flat PNG, JPEG, WebP, TIFF, BMP or GIF.
   Atomic writes, native drag-out and binary pixel requests implemented. Desktop clipboard,
@@ -147,25 +147,25 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   [windows-capture.md](windows-capture.md).
 - [x] **M4-3 Linux X11 backend** (x11rb; Wayland sessions report unsupported). Built
   and tested by Linux CI; capture itself still needs a manual check on a real X11 desktop.
-- [~] **M4-4 Linux Wayland backend** (xdg-desktop-portal).
+- [ ] **M4-4 Linux Wayland backend** (xdg-desktop-portal).
   Screenshot portal implementation supports interactive `capture_screen(None)`;
   explicit IDs, enumeration and desktop-coordinate regions remain unsupported.
   Host tests and Linux cross-compilation cover the implementation; real Wayland
   desktop approval/cancellation checks remain pending. See [wayland-capture.md](wayland-capture.md).
-- [~] **M4-5 Capture inside the app**: Capture button and menu (region, window, full
+- [ ] **M4-5 Capture inside the app**: Capture button and menu (region, window, full
   screen, previous region, timer), own selection overlay on macOS/Windows/X11,
   portal capture plus crop in the editor on Wayland, capture folder, optional
   auto-save, unsaved-work prompt. Automated tests pass; the manual desktop
   checklist in [app-shell.md](app-shell.md#capture-m4-5) is still to be run
   (mixed DPI, Windows and X11 overlay placement, Wayland portal, macOS permission).
-- [~] **M4-6 Global hotkey / tray icon**, `app capture` CLI command.
+- [ ] **M4-6 Global hotkey / tray icon**, `app capture` CLI command.
   Tray/menu-bar requests, configurable native/Wayland portal shortcuts, guarded
   close/quit and single-instance CLI implemented. Real desktop checklist pending;
   see [app-shell.md](app-shell.md#background-capture-m4-6).
 
 ## M5 — v1 polish
 
-- [~] **M5-1 Packaging and releases** via GitHub Actions: pushing a `v*` tag builds on
+- [ ] **M5-1 Packaging and releases** via GitHub Actions: pushing a `v*` tag builds on
   macOS (arm64 + x86_64), Windows and Linux runners and uploads `.dmg`, `.msi`,
   AppImage and `.deb` to a draft GitHub Release (`tauri-action` if Tauri, else
   `cargo-dist`). Signing: Apple Developer ID + notarisation (paid account) and Windows
@@ -173,17 +173,21 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   with the warnings documented. Flathub submission as a follow-up.
   Implemented by `.github/workflows/release.yml`; see [releases.md](releases.md).
   The first live tagged build and installer smoke checks remain to be recorded.
-- [ ] **M5-2 Settings**, light/dark theme, HiDPI checks.
-- [~] **M5-3 Accessibility pass** (keyboard-only, screen-reader labels).
+- [x] **M5-2 Settings**, light/dark theme, HiDPI checks. Theme (system, light, dark)
+  for the window and the page, default export format, default tool colour and size,
+  hide-editor-while-capturing, tray/menu-bar icon visibility and reset to defaults;
+  the canvas follows a display scale change without a resize. Native checks on each
+  OS are listed in [app-shell.md](app-shell.md#settings-m5-2).
+- [ ] **M5-3 Accessibility pass** (keyboard-only, screen-reader labels).
   Keyboard creation/selection/resizing, tool navigation, labels and announcements
   implemented and tested. Native screen-reader and OS menu smoke checks remain;
   see [editor-tools.md](editor-tools.md#keyboard-and-screen-reader-access-m5-3).
-- [~] **Editor feedback follow-up** (`fix/editor-feedback`): correct privacy preview
+- [ ] **Editor feedback follow-up** (`fix/editor-feedback`): correct privacy preview
   projection, transient status expiry, concise cancellable privacy hint and menu
   dismissal. Automated tests pass; macOS maintainer re-check and native toolbar
   layout inspection remain pending; see [editor-tools.md](editor-tools.md#editor-feedback-fixes-macos-follow-up).
 - [x] **M5-4 CLI**: `annotate`, `render`, `convert` with docs and examples ([cli.md](cli.md)).
-- [~] **M5-5 System share** on macOS and Windows: a **Share…** item in the Share menu
+- [ ] **M5-5 System share** on macOS and Windows: a **Share…** item in the Share menu
   opens the operating system's share sheet with the annotated image (macOS
   `NSSharingServicePicker`; Windows `DataTransferManager` share UI). Linux has no
   standard share sheet (no `xdg-desktop-portal` share interface), so the item is hidden

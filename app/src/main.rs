@@ -42,6 +42,13 @@ fn main() {
         .manage(capture::session::CaptureState::default())
         .setup(move |app| {
             app.manage(settings::initial(app.handle()));
+            let theme = app
+                .state::<settings::SettingsState>()
+                .0
+                .lock()
+                .map(|s| s.theme)
+                .unwrap_or_default();
+            app.handle().set_theme(theme.native());
             menus::install(app)?;
             background::initialize(app.handle());
             if let Some(action) = initial.clone() {
@@ -91,6 +98,8 @@ fn main() {
             output::shell_begin_drag,
             output::shell_cancel_drag,
             settings::shell_get_settings,
+            settings::shell_set_preferences,
+            settings::shell_reset_settings,
             settings::shell_set_auto_save,
             settings::shell_choose_capture_folder,
             capture::shell_capture_state,

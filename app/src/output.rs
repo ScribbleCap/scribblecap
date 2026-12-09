@@ -271,20 +271,27 @@ const EXPORT_FORMATS: FileFilters = &[
 ];
 
 /// `photo.jpg` → `photo.png`: both Save and Export start from a PNG name.
-fn suggested_name(name: &str) -> String {
+fn suggested_name(name: &str, extension: &str) -> String {
     Path::new(name)
-        .with_extension("png")
+        .with_extension(extension)
         .to_string_lossy()
         .into_owned()
 }
 
 /// An export typed without an extension becomes PNG rather than an error.
-fn with_default_extension(path: std::path::PathBuf) -> std::path::PathBuf {
+fn with_default_extension(path: std::path::PathBuf, extension: &str) -> std::path::PathBuf {
     if path.extension().is_some() {
         path
     } else {
-        path.with_extension("png")
+        path.with_extension(extension)
     }
+}
+
+/// The export filters with the preferred format first, so the dialog opens on it.
+fn export_formats(preferred: &str) -> Vec<(&'static str, &'static [&'static str])> {
+    let mut formats = EXPORT_FORMATS.to_vec();
+    formats.sort_by_key(|(_, extensions)| !extensions.contains(&preferred));
+    formats
 }
 
 /// Writes a new file without ever replacing one: the bytes go to a temporary
@@ -413,6 +420,15 @@ pub async fn shell_save_image(
         } else {
             None
         };
+        let extension = if flat {
+            app.state::<crate::settings::SettingsState>()
+                .0
+                .lock()
+                .map(|s| s.export_format.extension())
+                .unwrap_or("png")
+        } else {
+            "png"
+        };
         let mut target = if let Some(folder) = &capture_folder {
             folder.join("capture.png")
         } else if let SaveTarget::Existing(path) = decision {
@@ -426,10 +442,16 @@ pub async fn shell_save_image(
                 } else {
                     "Save image as"
                 })
-                .set_file_name(suggested_name(&name));
-            // Save always writes an editable PNG; Export offers each flat format.
-            for (label, extensions) in if flat { EXPORT_FORMATS } else { SAVE_FORMATS } {
-                dialog = dialog.add_filter(*label, extensions);
+                .set_file_name(suggested_name(&name, extension));
+            // Save always writes an editable PNG; Export offers each flat format,
+            // starting with the one chosen in Settings.
+            let filters = if flat {
+                export_formats(extension)
+            } else {
+                SAVE_FORMATS.to_vec()
+            };
+            for (label, extensions) in filters {
+                dialog = dialog.add_filter(label, extensions);
             }
             let Some(selected) = dialog.blocking_save_file() else {
                 return Ok(None);
@@ -438,7 +460,7 @@ pub async fn shell_save_image(
                 .into_path()
                 .map_err(|e| format!("The destination is unavailable: {e}"))?;
             if flat {
-                with_default_extension(selected)
+                with_default_extension(selected, extension)
             } else {
                 selected.with_extension("png")
             }
@@ -786,12 +808,26 @@ mod tests {
 
     #[test]
     fn save_and_export_suggest_a_png_name() {
-        assert_eq!(suggested_name("photo.jpg"), "photo.png");
-        assert_eq!(suggested_name("Clipboard image"), "Clipboard image.png");
+        assert_eq!(suggested_name("photo.jpg", "png"), "photo.png");
+        assert_eq!(
+            suggested_name("Clipboard image", "png"),
+            "Clipboard image.png"
+        );
+        assert_eq!(suggested_name("photo.png", "webp"), "photo.webp");
+        assert_eq!(export_formats("jpg")[0].0, "JPEG image");
+        assert_eq!(export_formats("webp")[0].1, ["webp"]);
+        assert_eq!(export_formats("png"), EXPORT_FORMATS.to_vec());
+        assert_eq!(
+            with_default_extension("/tmp/export".into(), "jpg"),
+            Path::new("/tmp/export.jpg")
+        );
         let typed = std::path::PathBuf::from("/tmp/export");
-        assert_eq!(with_default_extension(typed), Path::new("/tmp/export.png"));
+        assert_eq!(
+            with_default_extension(typed, "png"),
+            Path::new("/tmp/export.png")
+        );
         let webp = std::path::PathBuf::from("/tmp/export.webp");
-        assert_eq!(with_default_extension(webp.clone()), webp);
+        assert_eq!(with_default_extension(webp.clone(), "png"), webp);
         assert!(SAVE_FORMATS.iter().all(|(_, e)| *e == ["png"]));
         for extension in EXPORT_FORMATS.iter().flat_map(|(_, e)| e.iter()) {
             assert!(

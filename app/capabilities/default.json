@@ -21,6 +21,8 @@
     "allow-shell-begin-drag",
     "allow-shell-cancel-drag",
     "allow-shell-get-settings",
+    "allow-shell-set-preferences",
+    "allow-shell-reset-settings",
     "allow-shell-set-auto-save",
     "allow-shell-choose-capture-folder",
     "allow-shell-capture-state",

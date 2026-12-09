@@ -16,6 +16,7 @@
   import { createDirtyTracker } from './lib/dirty';
   import { loadCore, type Box, type Core, type Pt, type Shape, type TextStyle, type WirePath } from './lib/core';
   import type { LoadedImage } from './lib/image-packet';
+  import * as settings from './lib/settings';
   import { create, createText, dragHandle, handles, topmostAt, translate, DEFAULT_STYLE, restyle, resizeShape, boxFrom, TOOL_KEYS, type Handle, type Tool } from './lib/shapes';
   import { fitViewport, actualSize, zoomAt, panBy, MAX_ZOOM, MIN_ZOOM, type Viewport, type Size } from './lib/viewport';
 
@@ -84,6 +85,13 @@
   let core: Core | null = null;
   let tool = $state<Tool>('arrow');
   let style = $state({ ...DEFAULT_STYLE });
+  /** A changed preference: new shapes use the default style and the canvas repaints for the theme. */
+  function preferencesChanged(next: settings.Preferences) {
+    const defaults = settings.toolStyle(next);
+    if (defaults.color !== toolDefaults.color || defaults.width !== toolDefaults.width) { toolDefaults = defaults; style = { ...defaults }; }
+    theme++;
+  }
+  let toolDefaults = { ...DEFAULT_STYLE };
   let stamp = $state('signal-check');
   let textStyle = $state<TextStyle>('plain');
   /** The text element being typed into, and whether this edit created it. */
@@ -594,6 +602,12 @@
     let mounted = true;
     const stops: (() => void)[] = [];
     if (bridge.desktop) {
+      // Saved theme and tool defaults (M5-2); the defaults stand if they cannot be read.
+      void Promise.resolve(capture.getSettings()).then(saved => {
+        if (!mounted || !saved) return;
+        const next = settings.preferencesOf(saved as settings.AppSettings);
+        settings.applyTheme(next.theme); preferencesChanged(next);
+      }).catch(() => {});
       void listen<string>('shell-menu', ({ payload }) => {
         if (modal) return; // the unsaved prompt or settings dialog owns input
         if (editableTarget(document.activeElement) && ['undo','redo','copy','paste'].includes(payload)) { document.execCommand(payload); return; }
@@ -647,6 +661,8 @@
     const scheme = window.matchMedia?.('(prefers-color-scheme: dark)');
     const onScheme = () => { theme++; };
     scheme?.addEventListener?.('change', onScheme);
+    // Moving to a display with another scale factor changes the ratio without a resize.
+    stops.push(settings.watchPixelRatio(() => { ratio = window.devicePixelRatio || 1; }));
     return () => { mounted = false; unlisten?.(); unmenu?.(); stops.forEach(stop => stop()); observer.disconnect(); scheme?.removeEventListener?.('change', onScheme); };
   });
   onDestroy(() => { alive = false; cancelShare(); });
@@ -845,7 +861,7 @@
     <form method="dialog"><button>Close notices</button></form>
   </dialog>
   {#if prompt}<UnsavedPrompt choose={prompt} />{/if}
-  {#if settingsOpen}<SettingsPanel close={() => settingsOpen = false} />{/if}
+  {#if settingsOpen}<SettingsPanel close={() => settingsOpen = false} changed={preferencesChanged} />{/if}
   <input class="file-input" bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/tiff,image/bmp,image/gif" aria-label="Choose an image" onchange={() => { const file = fileInput.files?.[0]; if (file) void load(() => bridge.browserImage(file, file.name)); fileInput.value = ''; }} />
 </main>
 

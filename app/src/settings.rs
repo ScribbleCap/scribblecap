@@ -15,6 +15,81 @@ pub struct Settings {
     pub capture_hotkey: String,
     pub keep_running: bool,
     pub hide_dock_icon: bool,
+    pub theme: Theme,
+    pub export_format: ExportFormat,
+    pub tool_color: String,
+    pub tool_width: u8,
+    pub hide_editor_on_capture: bool,
+    pub show_tray_icon: bool,
+}
+
+/// Window and page appearance; `System` follows the operating system.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub fn native(self) -> Option<tauri::Theme> {
+        match self {
+            Self::System => None,
+            Self::Light => Some(tauri::Theme::Light),
+            Self::Dark => Some(tauri::Theme::Dark),
+        }
+    }
+}
+
+/// The format Export offers first. Save always stays an editable PNG.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportFormat {
+    #[default]
+    Png,
+    Jpeg,
+    Webp,
+}
+
+impl ExportFormat {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Png => "png",
+            Self::Jpeg => "jpg",
+            Self::Webp => "webp",
+        }
+    }
+}
+
+pub const TOOL_WIDTHS: [u8; 5] = [2, 4, 6, 10, 16];
+const DEFAULT_TOOL_COLOR: &str = "#e5194a";
+
+fn is_hex_color(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+impl Settings {
+    /// Repairs values a hand-edited file or an old version could hold, and never
+    /// leaves the app without both its Dock icon and its tray icon.
+    pub fn normalized(mut self) -> Self {
+        if !is_hex_color(&self.tool_color) {
+            self.tool_color = DEFAULT_TOOL_COLOR.into();
+        }
+        if !TOOL_WIDTHS.contains(&self.tool_width) {
+            self.tool_width = 6;
+        }
+        if !self.show_tray_icon {
+            self.hide_dock_icon = false;
+        }
+        self
+    }
+
+    /// Closing the window keeps the app running only while its tray icon is shown.
+    pub fn stays_in_tray(&self) -> bool {
+        self.keep_running && self.show_tray_icon
+    }
 }
 
 impl Default for Settings {
@@ -25,6 +100,12 @@ impl Default for Settings {
             capture_hotkey: "CmdOrCtrl+Shift+Digit2".into(),
             keep_running: true,
             hide_dock_icon: false,
+            theme: Theme::System,
+            export_format: ExportFormat::Png,
+            tool_color: DEFAULT_TOOL_COLOR.into(),
+            tool_width: 6,
+            hide_editor_on_capture: true,
+            show_tray_icon: true,
         }
     }
 }
@@ -35,8 +116,9 @@ pub struct SettingsState(pub Mutex<Settings>);
 pub fn load(path: &Path) -> Settings {
     std::fs::read(path)
         .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .and_then(|bytes| serde_json::from_slice::<Settings>(&bytes).ok())
         .unwrap_or_default()
+        .normalized()
 }
 
 pub fn store(path: &Path, settings: &Settings) -> Result<(), String> {
@@ -78,6 +160,7 @@ fn update(
         .map_err(|_| "The settings are unavailable.".to_string())?;
     let mut next = settings.clone();
     change(&mut next);
+    let next = next.normalized();
     store(&settings_path(app)?, &next)?;
     *settings = next.clone();
     Ok(next)
@@ -243,6 +326,38 @@ mod tests {
     }
 
     #[test]
+    fn new_preferences_default_round_trip_and_repair() {
+        let d = Settings::default();
+        assert_eq!(d.theme, Theme::System);
+        assert_eq!(d.export_format, ExportFormat::Png);
+        assert_eq!((d.tool_color.as_str(), d.tool_width), ("#e5194a", 6));
+        assert!(d.hide_editor_on_capture && d.show_tray_icon);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            br#"{"theme":"dark","exportFormat":"webp","toolColor":"red","toolWidth":7,"showTrayIcon":false,"hideDockIcon":true,"keepRunning":true}"#,
+        )
+        .unwrap();
+        let s = load(&path);
+        assert_eq!(s.theme, Theme::Dark);
+        assert_eq!(s.theme.native(), Some(tauri::Theme::Dark));
+        assert_eq!(Theme::System.native(), None);
+        assert_eq!(s.export_format.extension(), "webp");
+        // Invalid colour and size fall back; a hidden tray never hides the Dock icon
+        // or keeps the app running with no way to reach it.
+        assert_eq!((s.tool_color.as_str(), s.tool_width), ("#e5194a", 6));
+        assert!(!s.hide_dock_icon);
+        assert!(!s.stays_in_tray());
+        assert!(Settings::default().stays_in_tray());
+        store(&path, &s).unwrap();
+        assert_eq!(load(&path), s);
+        // An unknown theme is a corrupt file: defaults, not an error.
+        std::fs::write(&path, br#"{"theme":"sepia"}"#).unwrap();
+        assert_eq!(load(&path), Settings::default());
+    }
+
+    #[test]
     fn missing_or_read_only_folders_are_not_usable() {
         let dir = tempfile::tempdir().unwrap();
         assert!(usable_folder(dir.path()));
@@ -291,6 +406,7 @@ pub async fn shell_set_background_settings(
         crate::background::set_hotkey_error(&app, Some(error.clone()), available);
         return Err(error);
     }
+    let hide_dock_icon = hide_dock_icon && old.show_tray_icon;
     if let Err(error) = crate::background::dock_policy(&app, hide_dock_icon) {
         if hotkey != old.capture_hotkey {
             let _ = crate::background::register_hotkey(&app, &old.capture_hotkey).await;
@@ -310,4 +426,67 @@ pub async fn shell_set_background_settings(
         let _ = crate::background::dock_policy(&app, old.hide_dock_icon);
     }
     saved
+}
+
+/// The appearance, export, tool and capture preferences set together in Settings.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Preferences {
+    pub theme: Theme,
+    pub export_format: ExportFormat,
+    pub tool_color: String,
+    pub tool_width: u8,
+    pub hide_editor_on_capture: bool,
+    pub show_tray_icon: bool,
+}
+
+/// Applies the settings that live outside the page: window theme, tray and Dock.
+pub fn apply(app: &AppHandle, settings: &Settings) {
+    app.set_theme(settings.theme.native());
+    crate::background::tray_visible(app, settings.show_tray_icon);
+    let _ = crate::background::dock_policy(app, settings.hide_dock_icon);
+}
+
+#[tauri::command]
+pub fn shell_set_preferences(
+    app: AppHandle,
+    state: State<'_, SettingsState>,
+    preferences: Preferences,
+) -> Result<Settings, String> {
+    if !is_hex_color(&preferences.tool_color) {
+        return Err("Choose a colour like #e5194a.".into());
+    }
+    if !TOOL_WIDTHS.contains(&preferences.tool_width) {
+        return Err("Choose one of the listed sizes.".into());
+    }
+    let saved = update(&app, &state, |s| {
+        s.theme = preferences.theme;
+        s.export_format = preferences.export_format;
+        s.tool_color = preferences.tool_color.to_ascii_lowercase();
+        s.tool_width = preferences.tool_width;
+        s.hide_editor_on_capture = preferences.hide_editor_on_capture;
+        s.show_tray_icon = preferences.show_tray_icon;
+    })?;
+    apply(&app, &saved);
+    Ok(saved)
+}
+
+/// Back to the defaults, including the capture folder and the global shortcut.
+#[tauri::command]
+pub async fn shell_reset_settings(app: AppHandle) -> Result<Settings, String> {
+    let saved = {
+        let state = app.state::<SettingsState>();
+        update(&app, &state, |s| *s = Settings::default())?
+    };
+    apply(&app, &saved);
+    if let Err(error) = crate::background::register_hotkey(&app, &saved.capture_hotkey).await {
+        let available = app
+            .state::<crate::background::Runtime>()
+            .status
+            .lock()
+            .map(|s| s.hotkey_available)
+            .unwrap_or(false);
+        crate::background::set_hotkey_error(&app, Some(error), available);
+    }
+    Ok(saved)
 }
