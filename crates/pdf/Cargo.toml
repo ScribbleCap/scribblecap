@@ -1,4 +1,5 @@
 [package]
+autoexamples = false
 name = "scribblecap-pdf"
 description = "PDF page rendering and annotation formats for ScribbleCap"
 version.workspace = true
@@ -13,3 +14,7 @@ scribblecap-formats.workspace = true
 serde.workspace = true
 [lints]
 workspace = true
+
+[[example]]
+name = "pdf_preview"
+path = "examples/preview.rs"

@@ -49,6 +49,7 @@ inspired by the discontinued Skitch for Mac. Full picture: [docs/vision.md](docs
 |---|---|
 | `crates/core` | `scribblecap-core`: document model, geometry, flat rendering (no UI, no OS APIs) |
 | `crates/formats` | `scribblecap-formats`: image formats, embedded editable document |
+| `crates/pdf` | `scribblecap-pdf`: bounded PDFium page rendering (native runtime, no UI) |
 | `crates/capture` | `scribblecap-capture`: screen capture backends |
 | `crates/cli` | `scribblecap-cli`: the `scribblecap` command-line binary |
 | `crates/core-wasm` | `scribblecap-core-wasm`: core compiled to WebAssembly for the editor UI |
@@ -81,6 +82,10 @@ pnpm --dir ui install --frozen-lockfile
 pnpm --dir ui lint
 pnpm --dir ui test
 pnpm --dir ui build
+
+# PDF runtime (Python 3; required for PDF use, native PDF tests and packaging)
+python3 scripts/setup-pdfium.py
+# Native PDF tests also need SCRIBBLECAP_PDFIUM_PATH set to the installed shared library.
 
 # Rust
 cargo fmt --all -- --check
