@@ -57,7 +57,10 @@ licensing under the same rules.
 
 ## Open a pull request
 
-Work on a branch and fill in the PR template. Explain the problem, resulting
+Work on a branch. Commit messages must follow the
+[commit rules](../docs/contributing/commits.md) (`git config commit.template .gitmessage`
+loads the template), and pull requests the [PR rules](../docs/contributing/pull-requests.md).
+Fill in every section of the PR template. Explain the problem, resulting
 behavior, validation and any file-compatibility or dependency changes. Include
 screenshots for visible UI changes where useful. Draft PRs are welcome for work
 awaiting dependencies; identify those dependencies clearly.
