@@ -122,7 +122,7 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   Includes native menus and selected-annotation styling; see [editor-tools.md](editor-tools.md).
 - [x] **M2-6 Undo/redo** for every operation. Snapshot history in `core`; see
   [editor.md](editor.md#undo-and-redo).
-- [x] **M2-7 Crop, resize, expand canvas, rotate/flip.** (`feat/m2-7-canvas-transforms`)
+- [~] **M2-7 Crop, resize, expand canvas, rotate/flip.** (`feat/m2-7-canvas-transforms`)
   Current-session annotations remain editable; each transform is one undo step.
   Crop discloses clipping with optional hidden-annotation deletion. Imported editable
   files remain blocked (separate follow-up). See [canvas-transforms.md](canvas-transforms.md).
