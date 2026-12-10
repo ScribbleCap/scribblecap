@@ -252,7 +252,11 @@ menu-bar icon is available. Settings live in the same JSON file as capture setti
 
 Tray/hotkey/CLI requests wait for the editor's listener-ready handshake, then use
 its existing unsaved-work prompt and the existing Rust capture/countdown flow.
-They work with the editor hidden or unfocused. The app executable's CLI is documented
+They work with the editor hidden or unfocused. Starting a main-page load clears readiness, including on reload; requests received
+while it loads remain in the bounded queue until the new listener acknowledges
+readiness. A reload also pauses an in-progress queue drain before its next request.
+Capture overlay page loads leave editor readiness unchanged.
+The app executable's CLI is documented
 separately in [cli.md](cli.md#desktop-app-capture-entry-point).
 
 ### Manual background checklist (pending)
@@ -274,9 +278,11 @@ separately in [cli.md](cli.md#desktop-app-capture-entry-point).
   test a desktop without the portal and confirm the disabled reason in Settings.
 - Every OS: dirty annotations must survive cancelled background capture and Quit;
   verify capture never proceeds before the Save/Discard/Cancel decision. Launch
-  CLI before the page is ready and while an instance is hidden. Launch with an
-  unknown argument on Windows: the editor opens and displays usage instead of
-  exiting silently. Repeat with an instance already running. Duplicate requests
+  CLI before the page is ready and while an instance is hidden. Then reload the
+  editor page while issuing CLI requests and confirm queued requests
+  arrive after its new listener is ready; overlay creation must not pause delivery.
+  Launch with an unknown argument on Windows: the editor opens and displays usage
+  instead of exiting silently. Repeat with an instance already running. Duplicate requests
   must not start simultaneous captures. Verify settings survive restart and old
   two-field settings files load. None of these native checks is claimed by unit tests.
 

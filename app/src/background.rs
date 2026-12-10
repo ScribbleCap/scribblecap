@@ -115,19 +115,30 @@ pub fn request(app: &AppHandle, action: Action) {
     }
     flush(app);
 }
-fn flush(app: &AppHandle) {
-    let state = app.state::<Runtime>();
-    if !state.ready.load(Ordering::SeqCst) {
-        return;
+impl Runtime {
+    pub fn page_started(&self, label: &str) {
+        if label == "main" {
+            // Do not take pending's lock on the UI thread: emitting can wait for it.
+            self.ready.store(false, Ordering::SeqCst);
+        }
     }
-    if let Ok(mut pending) = state.pending.lock() {
-        while let Some(action) = pending.pop_front() {
-            if app.emit_to("main", "background-action", &action).is_err() {
-                pending.push_front(action);
-                break;
+    fn flush(&self, mut emit: impl FnMut(&Action) -> bool) {
+        if let Ok(mut pending) = self.pending.lock() {
+            while self.ready.load(Ordering::SeqCst) {
+                let Some(action) = pending.pop_front() else {
+                    break;
+                };
+                if !emit(&action) {
+                    pending.push_front(action);
+                    break;
+                }
             }
         }
     }
+}
+fn flush(app: &AppHandle) {
+    app.state::<Runtime>()
+        .flush(|action| app.emit_to("main", "background-action", action).is_ok());
 }
 #[tauri::command]
 pub fn shell_background_ready(app: AppHandle) {
@@ -450,6 +461,76 @@ pub fn initialize(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reload_queues_requests_until_the_replacement_listener_is_ready() {
+        let runtime = Runtime::default();
+        runtime.ready.store(true, Ordering::SeqCst);
+        runtime.page_started("main");
+        let request = Action::Capture {
+            mode: CaptureMode::Screen,
+            delay: 7,
+        };
+        runtime.pending.lock().unwrap().push_back(request.clone());
+        let mut received = Vec::new();
+        // A successful transport return does not imply that JavaScript listened.
+        runtime.flush(|action| {
+            received.push(action.clone());
+            true
+        });
+        assert!(received.is_empty(), "must not emit into the loading page");
+        runtime.ready.store(true, Ordering::SeqCst);
+        runtime.flush(|action| {
+            received.push(action.clone());
+            true
+        });
+        assert_eq!(received, [request]);
+    }
+    #[test]
+    fn reload_during_dispatch_preserves_the_remaining_requests_in_order() {
+        let runtime = Runtime::default();
+        runtime.ready.store(true, Ordering::SeqCst);
+        runtime
+            .pending
+            .lock()
+            .unwrap()
+            .extend([Action::Settings, Action::Quit]);
+        let mut received = Vec::new();
+        runtime.flush(|action| {
+            received.push(action.clone());
+            runtime.page_started("main");
+            true
+        });
+        assert_eq!(received, [Action::Settings]);
+        runtime.ready.store(true, Ordering::SeqCst);
+        runtime.flush(|action| {
+            received.push(action.clone());
+            true
+        });
+        assert_eq!(received, [Action::Settings, Action::Quit]);
+    }
+    #[test]
+    fn overlay_loading_does_not_pause_the_editor_and_failed_emits_remain_queued() {
+        let runtime = Runtime::default();
+        runtime.ready.store(true, Ordering::SeqCst);
+        runtime
+            .pending
+            .lock()
+            .unwrap()
+            .extend([Action::Settings, Action::Quit]);
+        runtime.page_started("capture-overlay-1");
+        let mut attempts = 0;
+        runtime.flush(|_| {
+            attempts += 1;
+            false
+        });
+        assert_eq!(attempts, 1);
+        let mut received = Vec::new();
+        runtime.flush(|action| {
+            received.push(action.clone());
+            true
+        });
+        assert_eq!(received, [Action::Settings, Action::Quit]);
+    }
     #[test]
     fn launch_keeps_the_editor_available_for_invalid_arguments() {
         let launch = |args: &[&str]| launch_action(args.iter().map(|s| (*s).to_owned()));
