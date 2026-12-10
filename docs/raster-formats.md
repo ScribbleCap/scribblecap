@@ -1,8 +1,8 @@
 # Raster input and flat export
 
-Implemented by `scribblecap-formats` (roadmap M1-5). These operations handle encoded
-bytes and pixels; they do not render annotations, access the filesystem or embed
-editable documents.
+Implemented by `scribblecap-formats` (roadmap M1-5; HEIC/HEIF and AVIF in M6-1).
+These operations handle encoded bytes and pixels; they do not render annotations,
+access the filesystem or embed editable documents.
 
 ## API
 
@@ -23,11 +23,15 @@ whose length differs from `width * height * 4`. Pixels are top-left-origin,
 row-major RGBA8 with straight alpha. `pixels()` borrows them and `into_pixels()`
 transfers ownership. This type does not depend on core geometry or the renderer.
 
-`decode` identifies the container by signature, returns `DecodedRaster { format,
+`decode` identifies the container by signature (for HEIF-family files, the brands
+in the leading `ftyp` box; other ISOBMFF files such as MP4 are not claimed), returns `DecodedRaster { format,
 image }`, and rejects unsupported containers or corrupt input. There is no
 extension-based fallback. EXIF orientation is applied to pixels and dimensions
-for formats that carry it (PNG, JPEG, WebP and TIFF). An export of those pixels
-has no old orientation tag, so reopening does not rotate the image a second time.
+for formats that carry it (PNG, JPEG, WebP and TIFF). HEIC/HEIF and AVIF apply
+their own `irot`/`imir`/`clap` transformations instead, as the HEIF specification
+requires; an EXIF orientation inside those files is not applied a second time. An
+export of those pixels has no old orientation tag, so reopening does not rotate the
+image a second time.
 
 ## Format behavior
 
@@ -39,8 +43,10 @@ has no old orientation tag, so reopening does not rotate the image a second time
 | TIFF | First image; normalize to RGBA8 | Single-image RGBA8 |
 | BMP | Normalize to RGBA8 | RGBA8 |
 | GIF | First frame on its logical canvas | One frame, at most 256 colors, binary transparency |
+| HEIC / HEIF | Primary image; alpha; any bit depth → RGBA8 | Not written (read-only, see below) |
+| AVIF | Primary image; alpha; any bit depth → RGBA8 | Lossy quality 90, 4:4:4 chroma; alpha plane only when some pixel is not opaque |
 
-JPEG compression changes pixels. GIF quantization can change colors; fully
+JPEG and AVIF compression change pixels. GIF quantization can change colors; fully
 transparent pixels remain transparent, while nonzero alpha becomes opaque.
 GIF palette transparency cannot preserve hidden RGB values under transparent pixels.
 
@@ -55,11 +61,73 @@ are not copied into flat output. Callers that want to preserve editability must 
 the M1-8 `encode_editable` API described in [editable-containers.md](editable-containers.md),
 rather than treating a flat export as an editable save.
 
+## HEIF and AVIF through libheif
+
+The maintainer chose one library for HEIC/HEIF and AVIF on every OS, rather than
+each OS's own decoders (ImageIO, WIC, none on Linux), so that what opens and how it
+looks is the same on macOS, Windows and Linux. This section records that choice in
+place of a decision record.
+
+**Binding.** [`libheif-rs`](https://crates.io/crates/libheif-rs) 3.0 (MIT) over
+`libheif-sys` 5.3 (MIT), with default features off and `v1_17`: the crate needs
+libheif ≥ 1.17 at build time, the version in Ubuntu 24.04. Newer libheif works. The
+code uses only the 1.17 API, and `heif.rs` keeps all libheif calls in one module.
+
+**Codecs.**
+
+| Codec | Used for | Licence | Shipped |
+|---|---|---|---|
+| libheif | Container, colour conversion | LGPL-3.0 (library), MIT (examples) | Yes |
+| libde265 | HEVC decoding (read HEIC) | LGPL-3.0 | Yes |
+| aom | AV1 decoding and encoding (AVIF) | BSD-2-Clause + AOM patent licence | Yes |
+| dav1d | AV1 decoding | BSD-2-Clause | Optional; Linux/macOS may have it |
+| x265 | HEVC encoding | **GPL-2.0+** | **No.** Not compatible with an MIT/Apache app |
+| kvazaar | HEVC encoding | BSD-3-Clause | No (see patents) |
+
+**HEIC is read-only.** Every HEVC encoder that libheif can use is either GPL (x265),
+which the project licence (MIT OR Apache-2.0) cannot ship, or permissive but
+patent-encumbered (kvazaar), with no royalty-free licence like AV1's. `encode`
+returns `RasterError::ReadOnlyFormat` for HEIC/HEIF, and the app offers AVIF for
+small files with transparency. HEVC decoding has the same patent background. Many
+desktop apps ship libde265 for reading; this change does the same, and the
+maintainer should confirm that before the first release with it. Distributors in strict jurisdictions can build libheif without libde265;
+HEIC then fails to open with a codec error, and nothing else changes.
+
+**LGPL.** libheif and libde265 are LGPL-3.0. The app must let users replace them:
+link them dynamically, or ship object files that permit relinking. The source code
+itself stays MIT/Apache; only the binaries carry the obligation.
+
+**Building on each OS.**
+
+| OS | How libheif is found | CI setup (`.github/scripts/install-libheif.sh`) |
+|---|---|---|
+| Linux | `pkg-config` (`libheif.pc`); codecs are libheif plugins | `apt-get install libheif-dev libheif-plugin-libde265 libheif-plugin-aomdec libheif-plugin-aomenc`, without recommends (so no x265 plugin) |
+| macOS | `pkg-config` | `brew install libheif` (Homebrew's build also links x265; ScribbleCap never calls it) |
+| Windows (MSVC) | `vcpkg` crate, `VCPKG_ROOT` + `VCPKGRS_TRIPLET=x64-windows-static-md` | `vcpkg install libheif[core,libde265,aom]:x64-windows-static-md`, with vcpkg's binary cache kept between runs |
+
+Local development needs the same packages. On Linux, include the plugin packages:
+`libheif-dev` alone opens nothing.
+
+**Known gap: release packaging.** Installers do not yet bundle libheif:
+
+- `release.yml` builds the Linux packages on Ubuntu 22.04, whose libheif is 1.12,
+  older than the 1.17 minimum.
+- The macOS DMG would link Homebrew dylibs, including x265.
+- The Windows build links LGPL code statically.
+
+Releases need a libheif built with exactly the codecs in the table above, as shared
+libraries inside each bundle (`Frameworks/`, next to the `.exe`, AppImage/deb
+dependencies). Until that is done, the release workflow will fail at the `libheif-sys`
+build step. CI (build and tests on all three OSes) is not affected.
+
 ## Verification
 
 `cargo test -p scribblecap-formats --locked` covers all six containers, independent
 ordinary-image decoding of exports, exact lossless pixels and alpha, JPEG alpha
 compositing, animated GIF first-frame selection, EXIF transforms, grayscale/16-bit
 normalization, invalid pixel buffers, unsupported/truncated files and excessive
-declared dimensions. All test inputs are generated from synthetic data; there are
-no proprietary fixtures.
+declared dimensions. `tests/heif.rs` covers HEIC decoding with alpha, AVIF round
+trips with and without alpha, HEIF rotation, 10-bit input, corrupt and truncated
+files, MP4 rejection and HEIC being read-only. All test inputs are synthetic. The
+one checked-in file, a tiny HEIC (CI cannot encode HEIC), is described in
+`crates/formats/tests/fixtures/README.md`.

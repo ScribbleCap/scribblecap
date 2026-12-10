@@ -1,6 +1,6 @@
-# Editable PNG, JPEG and WebP (envelope version 1)
+# Editable PNG, JPEG, WebP and AVIF (envelope version 1)
 
-_M1-8 implementation._
+_M1-8 implementation; AVIF added in M6-1._
 
 Each file is a normal flattened image with one hidden editable document and its
 resources. Ordinary viewers display the flattened image. ScribbleCap reopens the
@@ -13,9 +13,10 @@ The flattened preview must never become the restored document's background.
 resource inventory and sorts `ResourceData { id, bytes }` into document order.
 Public fields may be edited; saving validates again.
 
-- `encode_editable(&preview, format, &editable)` writes PNG, JPEG or WebP. The caller
+- `encode_editable(&preview, format, &editable)` writes PNG, JPEG, WebP or AVIF. The caller
   supplies freshly rendered straight RGBA8 pixels. Dimensions must equal the canvas
-  extents rounded up. TIFF/BMP/GIF remain flat-only.
+  extents rounded up. TIFF/BMP/GIF remain flat-only. HEIC/HEIF is read-only: a
+  payload in a HEIC file is still read, but HEIC is never written.
 - `extract_editable(&bytes)` checks framing/checksums and returns optional metadata
   without decoding preview pixels. Plain supported images return `None`.
 - `open(&bytes)` additionally decodes the preview and returns `OpenedImage { raster,
@@ -90,6 +91,26 @@ The preview CRC32 is over the WebP with SCAP (including its framing/pad) removed
 and the RIFF length adjusted to match that base file. The VP8X header stays in
 the base file. See the [WebP container specification](https://developers.google.com/speed/webp/docs/riff_container).
 
+## HEIF and AVIF
+
+Append one top-level ISOBMFF **`uuid`** box after every other top-level box:
+32-bit big-endian size, type `uuid`, the 16-byte extended type
+`b987ba5a-34e7-45ce-bb7f-d84a1940a9bb`, then the envelope. Nothing before it
+changes, so `iloc` offsets stay valid and readers that do not know the UUID skip
+the box ([ISO/IEC 14496-12](https://www.iso.org/standard/83102.html) §4.2 user
+extension boxes). libheif, macOS ImageIO and browsers open the image normally.
+
+Readers walk the top-level boxes (32-bit, 64-bit `largesize` and to-end-of-file
+sizes) and require them to tile the file exactly, starting with `ftyp`. A second
+ScribbleCap `uuid` box, or a size past the end of the file, is an error. `uuid`
+boxes with other extended types are ignored. The preview CRC32 covers every byte
+of the file except the ScribbleCap box, which is exactly the AVIF as encoded.
+
+A `uuid` *item* in the `meta` box would also be valid HEIF, but it needs libheif
+≥ 1.20 to write and moves the `meta`/`iloc` layout. A top-level box works with
+any libheif and matches the "append to an ordinary file" approach of the other
+containers.
+
 ## Re-saving, stripping and privacy
 
 Each save creates a fresh encoded preview and embeds only the current document's
@@ -111,7 +132,8 @@ Generate synthetic samples without proprietary material:
 cargo run -p scribblecap-formats --example editable_samples -- target/editable-samples
 ```
 
-Automated tests open all three outputs with an ordinary image decoder, round-trip
+Automated tests open all three outputs with an ordinary image decoder (AVIF: plain
+libheif, in `tests/heif.rs`), round-trip
 documents/resources, remove annotations to recover the original, verify fresh-save
 replacement, and reject corrupt/duplicate/truncated/future payloads and changed previews.
 

@@ -208,7 +208,8 @@ pub async fn shell_open_image(app: AppHandle) -> Result<Response, String> {
             .add_filter(
                 "Images",
                 &[
-                    "png", "jpg", "jpeg", "webp", "tif", "tiff", "bmp", "gif", "pdf",
+                    "png", "jpg", "jpeg", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp",
+                    "gif", "pdf",
                 ],
             )
             .blocking_pick_file();
@@ -294,6 +295,18 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(result.unwrap().1.last(), Some(&255));
         assert!(read_image(None, &path).is_err());
+
+        // HEIC (read-only) and AVIF open through the same pipeline.
+        let heic = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../crates/formats/tests/fixtures/gradient-8x4-alpha.heic");
+        let (_, _, editable, preview, _) = read_image(None, &heic).unwrap();
+        assert!(editable.is_none());
+        assert_eq!((preview.width(), preview.height()), (8, 4));
+        let avif = path.with_extension("avif");
+        std::fs::write(&avif, encode(&image, RasterFormat::Avif).unwrap()).unwrap();
+        let result = read_image(None, &avif);
+        std::fs::remove_file(&avif).unwrap();
+        assert_eq!(result.unwrap().3.width(), 1);
     }
 
     #[test]

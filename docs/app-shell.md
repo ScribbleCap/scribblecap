@@ -5,7 +5,8 @@ Svelte 5/TypeScript provides the shell inside Tauri 2; Canvas 2D displays images
 ## Behavior
 
 **Open image** uses a native single-file picker. Rust's formats crate decodes PNG,
-JPEG, WebP, TIFF, BMP and GIF (first frame), including EXIF orientation. **Paste
+JPEG, WebP, HEIC/HEIF, AVIF, TIFF, BMP and GIF (first frame), including EXIF
+orientation (HEIF rotation for HEIC/AVIF). **Paste
 image** reads an image from the system clipboard. Text-only or unavailable clipboard
 content produces a recoverable message. Copy image writes pixels only when explicitly
 requested.
@@ -60,7 +61,7 @@ JPEG uses quality 90 and composites transparency on white; PNG and WebP preserve
 transparency and lossless pixels. Every editable save retains the normalized PNG
 background and annotations, including when there are no annotations yet.
 
-Export flat offers PNG, JPEG, WebP, TIFF, BMP and GIF as separate file types. Its
+Export flat offers PNG, JPEG, WebP, AVIF, TIFF, BMP and GIF as separate file types. Its
 initial format and suggested extension follow Settings; an explicitly typed supported
 extension wins. A name without an extension uses that initial format. TIFF, BMP and
 GIF are flat-only and cannot be chosen for editable Save. Encoding completes before

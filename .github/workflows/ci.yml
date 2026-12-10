@@ -58,6 +58,23 @@ jobs:
             libwebkit2gtk-4.1-dev build-essential curl wget file \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 
+      # libheif and its codecs (HEIC read, AVIF read/write) for scribblecap-formats.
+      # vcpkg builds are slow on Windows, so its binary cache is kept between runs.
+      - name: Cache vcpkg binary packages
+        if: needs.changes.outputs.code == 'true' && runner.os == 'Windows'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: vcpkg-libheif-${{ runner.os }}-${{ hashFiles('.github/scripts/install-libheif.sh') }}
+
+      - name: Install libheif
+        if: needs.changes.outputs.code == 'true'
+        env:
+          VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg-binary-cache
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          .github/scripts/install-libheif.sh
+
       # Before the UI steps: they build the core library for WebAssembly.
       - name: Install pinned Rust toolchain (with the wasm32 target)
         if: needs.changes.outputs.code == 'true'
