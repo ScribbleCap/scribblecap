@@ -17,5 +17,15 @@ crc32fast = "1.5"
 libheif-rs = { version = "3.0.0", default-features = false, features = ["v1_17"] }
 resvg = { version = "0.51.0", default-features = false, features = ["text", "system-fonts"] }
 
+# HEIC through the operating system's decoder when libheif has no HEVC decoder
+# (release builds ship none; see docs/raster-formats.md).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDictionary", "CFNumber", "CFString", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage", "CGColorSpace", "CGContext", "CGBitmapContext"] }
+objc2-image-io = { version = "0.3", default-features = false, features = ["std", "objc2-core-graphics", "CGImageSource", "CGImageProperties", "CGImageDestination"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell"] }
+
 [lints]
 workspace = true

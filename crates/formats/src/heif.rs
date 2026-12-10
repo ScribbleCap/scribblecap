@@ -1,7 +1,9 @@
 //! HEIF-family containers (HEIC/HEIF and AVIF) through libheif.
 //!
-//! Every platform uses the same library, so behaviour does not depend on the
-//! operating system's image decoders. HEIC is read-only: HEVC encoders available
+//! AVIF always uses libheif. HEIC uses libheif when it has an HEVC decoder
+//! (development and CI builds); release builds ship none (HEVC patents), so HEIC
+//! then goes to the operating system's decoder (`heic_os.rs`), or on Linux to the
+//! user's installed libheif plugins. HEIC is read-only: HEVC encoders available
 //! to libheif are GPL (x265) or carry patent risk, see `docs/raster-formats.md`.
 
 use libheif_rs::{
@@ -62,6 +64,9 @@ fn codec(error: HeifError) -> RasterError {
 /// only and is not applied a second time). Any bit depth becomes RGBA8.
 pub(crate) fn decode(bytes: &[u8]) -> Result<RasterImage, RasterError> {
     let lib = LibHeif::new();
+    if detect(bytes) == Some(RasterFormat::Heif) && !has_hevc_decoder(&lib) {
+        return crate::heic_os::decode(bytes);
+    }
     let context = HeifContext::read_from_bytes(bytes).map_err(codec)?;
     let handle = context.primary_image_handle().map_err(codec)?;
     let rgba_bytes = u64::from(handle.width())
@@ -93,16 +98,50 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<RasterImage, RasterError> {
         pixels.extend_from_slice(source);
     }
     if image.is_premultiplied_alpha() {
-        for pixel in pixels.as_chunks_mut::<4>().0 {
-            let alpha = u32::from(pixel[3]);
-            if alpha != 0 && alpha != 255 {
-                for channel in &mut pixel[..3] {
-                    *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
-                }
+        unpremultiply(&mut pixels);
+    }
+    RasterImage::new(width, height, pixels)
+}
+
+/// Standard libheif plugin folders of Linux distributions, tried when the
+/// bundled libheif has no HEVC decoder of its own.
+#[cfg(target_os = "linux")]
+const SYSTEM_PLUGIN_DIRS: &[&str] = &[
+    "/usr/lib/x86_64-linux-gnu/libheif/plugins",
+    "/usr/lib/aarch64-linux-gnu/libheif/plugins",
+    "/usr/lib64/libheif/plugins",
+    "/usr/lib/libheif/plugins",
+];
+
+/// Whether libheif can decode HEVC. On Linux, first loads any HEVC plugin the
+/// user installed (for example `libheif-plugin-libde265`); libheif rejects
+/// plugins built for an incompatible API, and missing folders are skipped.
+fn has_hevc_decoder(lib: &LibHeif) -> bool {
+    let available = |lib: &LibHeif| {
+        !lib.decoder_descriptors(1, Some(CompressionFormat::Hevc))
+            .is_empty()
+    };
+    #[cfg(target_os = "linux")]
+    if !available(lib) {
+        for dir in SYSTEM_PLUGIN_DIRS {
+            if std::path::Path::new(dir).is_dir() {
+                let _ = lib.load_plugins(dir);
             }
         }
     }
-    RasterImage::new(width, height, pixels)
+    available(lib)
+}
+
+/// Undo premultiplied alpha in RGBA8 pixels.
+pub(crate) fn unpremultiply(pixels: &mut [u8]) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        let alpha = u32::from(pixel[3]);
+        if alpha != 0 && alpha != 255 {
+            for channel in &mut pixel[..3] {
+                *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+            }
+        }
+    }
 }
 
 /// Lossy AV1 at [`AVIF_QUALITY`] with full-resolution (4:4:4) chroma so that
