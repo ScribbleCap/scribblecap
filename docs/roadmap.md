@@ -160,9 +160,11 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   auto-save, unsaved-work prompt. Automated tests pass; the manual desktop
   checklist in [app-shell.md](app-shell.md#capture-m4-5) is still to be run
   (mixed DPI, Windows and X11 overlay placement, Wayland portal, macOS permission).
-- [ ] **M4-6 Global hotkey / tray icon**, `app capture` CLI command.
+- [~] **M4-6 Global hotkey / tray icon**, `app capture` CLI command.
   Tray/menu-bar requests, configurable native/Wayland portal shortcuts, guarded
-  close/quit and single-instance CLI implemented. Real desktop checklist pending;
+  close/quit and single-instance CLI implemented. Requests wait for a fresh listener
+  after main-page reloads; regression tests cover queue ordering and overlay loads.
+  Real desktop checklist pending;
   see [app-shell.md](app-shell.md#background-capture-m4-6).
 
 ## M5 — v1 polish

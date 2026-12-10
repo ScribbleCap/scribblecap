@@ -58,6 +58,13 @@ fn main() {
             }
             Ok(())
         })
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                webview
+                    .state::<background::Runtime>()
+                    .page_started(webview.label());
+            }
+        })
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::ThemeChanged(_)) {
                 background::theme_changed(window.app_handle());
