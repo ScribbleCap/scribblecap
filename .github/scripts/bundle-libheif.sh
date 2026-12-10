@@ -20,7 +20,8 @@ target="${1:?usage: bundle-libheif.sh <rust target triple>}"
 # vcpkg release 2026.10.16. The commit is checked so a moved tag cannot change
 # what we build.
 vcpkg_tag=2026.10.16
-vcpkg_commit=5d4a3dc90c0b3773f3bac81bf41297b54328f471
+# This is the peeled commit, not the annotated tag object.
+vcpkg_commit=9eec002df1cd109f8f104cd966a763daf9751489
 
 case "$target" in
   x86_64-unknown-linux-gnu) triplet=scribblecap-x64-linux ;;

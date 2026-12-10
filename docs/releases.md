@@ -15,6 +15,9 @@ Each job first builds libheif with its AVIF codec (no HEVC) as shared libraries
 and bundles them ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
 The UI builds before Rust through Tauri's `beforeBuildCommand`. Packaging uses
 the repository's pinned Rust, Node, pnpm and Tauri CLI, with locked dependencies.
+CI checks that the pinned vcpkg release tag resolves to the configured commit,
+including peeling annotated tags. This catches an invalid dependency pin before
+a release is tagged; it does not replace building and inspecting installers.
 Only the release jobs have permission to write releases. No signing secrets are
 required. Re-running a failed job reuses the draft; the workflow refuses to
 modify an already published release. A partial build remains a draft.
