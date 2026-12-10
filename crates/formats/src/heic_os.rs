@@ -117,6 +117,9 @@ mod platform {
 #[cfg(windows)]
 #[allow(unsafe_code)] // WIC through COM.
 mod platform {
+    use windows::Win32::Foundation::{
+        WINCODEC_ERR_COMPONENTINITIALIZEFAILURE, WINCODEC_ERR_COMPONENTNOTFOUND,
+    };
     use windows::Win32::Graphics::Imaging::{
         CLSID_WICImagingFactory, GUID_WICPixelFormat32bppRGBA, IWICImagingFactory,
         WICConvertBitmapSource, WICDecodeMetadataCacheOnDemand,
@@ -131,9 +134,6 @@ mod platform {
 
     use super::{RasterError, RasterImage, oriented, reserve};
 
-    /// WINCODEC_ERR_COMPONENTNOTFOUND: no WIC decoder for this container.
-    const COMPONENT_NOT_FOUND: i32 = 0x8898_2F50_u32 as i32;
-
     fn missing() -> RasterError {
         RasterError::Heif(
             "Windows cannot decode HEIC here: install the \"HEIF Image Extensions\" and \
@@ -143,8 +143,15 @@ mod platform {
     }
 
     fn failed(error: windows::core::Error) -> RasterError {
-        if error.code().0 == COMPONENT_NOT_FOUND {
-            missing()
+        if matches!(
+            error.code(),
+            WINCODEC_ERR_COMPONENTNOTFOUND | WINCODEC_ERR_COMPONENTINITIALIZEFAILURE
+        ) {
+            RasterError::Heif(format!(
+                "Windows could not initialize its HEIC decoder: {error}. Check that \
+                 \"HEIF Image Extensions\" and \"HEVC Video Extensions\" from the Microsoft Store \
+                 are installed"
+            ))
         } else {
             RasterError::Heif(format!("Windows could not decode this HEIC image: {error}"))
         }
