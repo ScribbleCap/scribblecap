@@ -224,11 +224,12 @@ PDF annotation (was M3). Adds the `pdf` crate.
 - [ ] **M6-6 Real redaction** removes underlying text/images. Done when: text
   extraction of the redacted area returns nothing.
 - [ ] **M6-7 Open PDFs annotated by other apps** (editable standard annotations).
-- [ ] **M6-8 Read HEIC through the OS decoder.** Installers ship no HEVC decoder
+- [x] **M6-8 Read HEIC through the OS decoder.** Installers ship no HEVC decoder
   (patents). Decode HEIC/HEIF with ImageIO on macOS, WIC (with Microsoft's HEIF/HEVC
   extensions) on Windows, and the user's installed libheif plugins on Linux. Done
   when: release builds open HEIC where the OS can decode it, and show a clear
   message where it cannot ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
+  Verify Linux plugin loading and Windows with the extensions in the first prerelease.
 
 ## Later (not scheduled)
 
