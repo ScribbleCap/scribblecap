@@ -225,6 +225,17 @@ fn apply_with_budget(
         source: preview,
         editable,
     };
+    record(history, session, source, metadata.name, snapshot, budget)
+}
+
+fn record(
+    history: &mut History,
+    session: &mut crate::shell::Session,
+    source: RasterImage,
+    name: String,
+    snapshot: Snapshot,
+    budget: usize,
+) -> Result<Vec<u8>, String> {
     let revision = history
         .next
         .checked_add(1)
@@ -245,14 +256,14 @@ fn apply_with_budget(
         + baseline_weight
         + snapshot.weight();
     if bytes > budget {
-        return Err("Privacy undo history reached its 512 MiB resource limit. Save the current image, then reopen the saved file to clear session history and continue privacy editing.".into());
+        return Err("Background undo history reached its 512 MiB resource limit. Save the current image, then reopen the saved file to clear session history and continue editing.".into());
     }
     let packet = snapshot.packet(revision)?;
     if history.snapshots.is_empty() {
         history.snapshots.insert(
             0,
             Snapshot {
-                name: metadata.name,
+                name,
                 source,
                 editable: session.editable.clone(),
             },
@@ -263,6 +274,99 @@ fn apply_with_budget(
     history.current = revision;
     history.next = revision;
     Ok(packet)
+}
+
+/// Canvas edits share privacy's revision store; the core document keeps the matching token.
+pub(crate) fn transform_canvas(
+    app: &AppHandle,
+    source: RasterImage,
+    name: String,
+    current_revision: u32,
+    document: &str,
+    request: scribblecap_core::canvas_document::CanvasRequest,
+) -> Result<Vec<u8>, String> {
+    let history = app.state::<PrivacyHistory>();
+    let mut history = history
+        .0
+        .lock()
+        .map_err(|_| "Background history is unavailable")?;
+    let state = app.state::<crate::shell::ImageSession>();
+    let mut session = state.0.lock().map_err(|_| "Image state is unavailable")?;
+    canvas_edit(
+        &mut history,
+        &mut session,
+        source,
+        name,
+        current_revision,
+        document,
+        request,
+        MAX_HISTORY_BYTES,
+    )
+}
+#[allow(clippy::too_many_arguments)]
+fn canvas_edit(
+    history: &mut History,
+    session: &mut crate::shell::Session,
+    source: RasterImage,
+    name: String,
+    current_revision: u32,
+    document: &str,
+    request: scribblecap_core::canvas_document::CanvasRequest,
+    budget: usize,
+) -> Result<Vec<u8>, String> {
+    if session.editable.is_some() {
+        return Err("Canvas transforms on imported editable files are not supported yet.".into());
+    }
+    if history.current != current_revision
+        || history
+            .snapshots
+            .get(&history.current)
+            .is_some_and(|s| s.source != source)
+    {
+        return Err("The background changed. Retry the transform on the current image.".into());
+    }
+    let document = scribblecap_core::Document::from_json(document).map_err(|e| e.to_string())?;
+    if document.canvas.width != f64::from(source.width())
+        || document.canvas.height != f64::from(source.height())
+        || document.background.is_some()
+        || !document.resources.is_empty()
+    {
+        return Err("The annotation canvas does not match the image.".into());
+    }
+    let result = scribblecap_core::canvas_document::transform_document(
+        &document,
+        request.operation(),
+        request.delete_hidden,
+    )
+    .map_err(|e| e.to_string())?;
+    let next = scribblecap_core::canvas::transform(
+        source.width(),
+        source.height(),
+        source.pixels(),
+        request.operation(),
+    )
+    .map_err(|e| e.to_string())?;
+    let next = RasterImage::new(next.width, next.height, next.pixels).map_err(|e| e.to_string())?;
+    if next == source && result.document == document {
+        return Snapshot {
+            name,
+            source,
+            editable: None,
+        }
+        .packet(current_revision);
+    }
+    record(
+        history,
+        session,
+        source,
+        name.clone(),
+        Snapshot {
+            name,
+            source: next,
+            editable: None,
+        },
+        budget,
+    )
 }
 
 #[cfg(test)]
@@ -442,5 +546,140 @@ mod tests {
             session.target.unwrap(),
             std::path::PathBuf::from("keep.png")
         );
+    }
+    fn canvas_request(
+        op: &str,
+        w: u32,
+        h: u32,
+    ) -> scribblecap_core::canvas_document::CanvasRequest {
+        serde_json::from_value(
+            serde_json::json!({"operation":op,"outputWidth":w,"outputHeight":h,"x":0,"y":0}),
+        )
+        .unwrap()
+    }
+    #[test]
+    fn canvas_and_privacy_revisions_restore_exact_pixels_and_save_only_current_resources() {
+        let mut history = History::default();
+        let mut session = crate::shell::Session {
+            target: Some("old.png".into()),
+            ..Default::default()
+        };
+        let mut doc = Document::new(Size::new(2., 1.));
+        doc.elements.push(Element {
+            id: ElementId::from("line"),
+            shape: Shape::Line(Line {
+                start: Point::new(0., 0.),
+                end: Point::new(2., 1.),
+                width: 0.25,
+                color: Color::rgb(220, 0, 0),
+            }),
+        });
+        let request = canvas_request("clockwise", 1, 2);
+        canvas_edit(
+            &mut history,
+            &mut session,
+            source(),
+            "test.png".into(),
+            0,
+            &doc.to_json().unwrap(),
+            request,
+            MAX_HISTORY_BYTES,
+        )
+        .unwrap();
+        let turned = history.snapshots[&1].source.clone();
+        assert_eq!((turned.width(), turned.height()), (1, 2));
+        assert!(session.target.is_none());
+        let mut private = metadata(1, "redact");
+        private.rect = [0, 0, 1, 1];
+        apply(&mut history, &mut session, turned.clone(), private).unwrap();
+        let clean = history.snapshots[&2].source.clone();
+        for (revision, expected) in [(0, source()), (1, turned), (2, clean.clone())] {
+            restore(&mut history, &mut session, revision).unwrap();
+            assert_eq!(history.snapshots[&history.current].source, expected);
+        }
+        let transformed =
+            scribblecap_core::canvas_document::transform_document(&doc, request.operation(), false)
+                .unwrap()
+                .document;
+        let output =
+            crate::output::prepare(clean.clone(), &transformed.to_json().unwrap(), None, true)
+                .unwrap();
+        let bytes = scribblecap_formats::encode_editable(
+            &output.preview,
+            RasterFormat::Png,
+            &output.editable.unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            scribblecap_formats::decode(&bytes).unwrap().image,
+            output.preview
+        );
+        let reopened = scribblecap_formats::extract_editable(&bytes)
+            .unwrap()
+            .unwrap();
+        assert_eq!(reopened.document.elements, transformed.elements);
+        assert_eq!(reopened.resources.len(), 1);
+        assert_eq!(
+            scribblecap_formats::decode(&reopened.resources[0].bytes)
+                .unwrap()
+                .image,
+            clean
+        );
+    }
+    #[test]
+    fn canvas_rejects_stale_imported_and_over_budget_without_publishing_and_identity_is_noop() {
+        let mut history = History::default();
+        let mut session = crate::shell::Session {
+            target: Some("keep.png".into()),
+            ..Default::default()
+        };
+        let doc = Document::new(Size::new(2., 1.)).to_json().unwrap();
+        canvas_edit(
+            &mut history,
+            &mut session,
+            source(),
+            "test.png".into(),
+            0,
+            &doc,
+            canvas_request("resize", 2, 1),
+            MAX_HISTORY_BYTES,
+        )
+        .unwrap();
+        assert!(history.snapshots.is_empty());
+        assert!(session.target.is_some());
+        for (revision, budget) in [(1, MAX_HISTORY_BYTES), (0, 1)] {
+            assert!(
+                canvas_edit(
+                    &mut history,
+                    &mut session,
+                    source(),
+                    "test.png".into(),
+                    revision,
+                    &doc,
+                    canvas_request("clockwise", 1, 2),
+                    budget
+                )
+                .is_err()
+            );
+            assert!(history.snapshots.is_empty());
+            assert!(session.target.is_some());
+        }
+        session.editable =
+            Some(EditableDocument::new(Document::from_json(&doc).unwrap(), vec![]).unwrap());
+        assert!(
+            canvas_edit(
+                &mut history,
+                &mut session,
+                source(),
+                "test.png".into(),
+                0,
+                &doc,
+                canvas_request("clockwise", 1, 2),
+                MAX_HISTORY_BYTES
+            )
+            .unwrap_err()
+            .contains("imported editable")
+        );
+        assert!(history.snapshots.is_empty());
     }
 }

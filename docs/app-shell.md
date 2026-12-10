@@ -146,9 +146,11 @@ The Canvas menu provides crop, resize, transparent expansion, quarter-turn rotat
 and flips through the shared core implementation. Dimensions use source pixels,
 independent of zoom. Transforms fit the new raster and never write files by themselves.
 
-Transforms are disabled while the editor contains new annotations or the imported
-image has editable metadata, so this milestone cannot silently discard annotations.
-Document-wide transforms and undo history remain pending; see [canvas-transforms.md](canvas-transforms.md).
+Current-session annotations remain editable through transforms, with one undo step
+restoring the canvas, original pixels and annotation parameters together. Crops
+report hidden or partly clipped annotations and keep them unless explicitly deleted.
+Transforms remain disabled for imported editable images and read-only PDF previews;
+see [canvas-transforms.md](canvas-transforms.md).
 
 ## Privacy session replacement
 

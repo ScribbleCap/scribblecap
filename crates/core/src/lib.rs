@@ -4,6 +4,7 @@
 //! in `docs/file-format.md`.
 
 pub mod canvas;
+pub mod canvas_document;
 pub mod color;
 pub mod document;
 pub mod element;

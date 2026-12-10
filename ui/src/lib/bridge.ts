@@ -55,7 +55,7 @@ export async function cancelDrag(gesture: number): Promise<void> { await invoke(
 
 export async function beginDrag(): Promise<number> { return invoke('shell_begin_drag'); }
 
-function privacyReply(response: ArrayBuffer | number[]): LoadedImage {
+export function privacyReply(response: ArrayBuffer | number[]): LoadedImage {
   const bytes = response instanceof ArrayBuffer ? response : new Uint8Array(response).buffer;
   if (bytes.byteLength < 4) throw new Error('The background response is invalid.');
   const privacyRevision = new DataView(bytes).getUint32(0, true);

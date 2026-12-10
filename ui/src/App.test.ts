@@ -6,6 +6,8 @@ import * as bridge from './lib/bridge';
 import * as capture from './lib/capture';
 import type { LoadedImage } from './lib/image-packet';
 
+import { transformImage } from './lib/canvas-transform';
+vi.mock('./lib/canvas-transform', () => ({ transformImage: vi.fn() }));
 import * as background from './lib/background';
 vi.mock('./lib/background',()=>({backgroundStatus:vi.fn().mockResolvedValue({trayAvailable:true,hotkeyAvailable:true,hotkeyError:null,trayNote:null,platform:'macos'}),setBackgroundSettings:vi.fn(),backgroundReady:vi.fn().mockResolvedValue(undefined),showEditor:vi.fn().mockResolvedValue(undefined),finishQuit:vi.fn().mockResolvedValue(undefined),backgroundCapture:vi.fn()}));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
@@ -28,6 +30,7 @@ const viewTransform = () => transform.mock.calls.at(-2);
 let resize: ResizeObserverCallback | undefined;
 beforeEach(() => {
   platform.desktop = true;
+  vi.mocked(transformImage).mockReset();
   vi.mocked(background.backgroundCapture).mockReset().mockResolvedValue(null);
   vi.mocked(background.showEditor).mockClear();vi.mocked(background.finishQuit).mockClear();
   platform.systemShareSupported = true;
@@ -631,11 +634,40 @@ describe('file output with the real editing core', () => {
     await fireEvent.pointerMove(viewport, { pointerId: 10, isPrimary: true, clientX: 450, clientY: 320 });
     await fireEvent.pointerUp(viewport, { pointerId: 10 });
   }
-  it('blocks raster transforms while new annotations are present', async () => {
+  it('transforms annotations in one step and restores dimensions and document on undo/redo', async () => {
     await openAndDraw();
-    expect((screen.getByRole('button', { name: 'Apply' }) as HTMLButtonElement).disabled).toBe(true);
-    await fireEvent.keyDown(window, { key: 'Delete' });
+    await fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
+    await waitFor(() => expect(bridge.copyImage).toHaveBeenCalledOnce());
+    const before = vi.mocked(bridge.copyImage).mock.calls[0][1];
     expect((screen.getByRole('button', { name: 'Apply' }) as HTMLButtonElement).disabled).toBe(false);
+    const next = { ...image(), width: 1, height: 2, privacyRevision: 1 };
+    vi.mocked(transformImage).mockResolvedValue(next);
+    await fireEvent.change(screen.getByLabelText('Operation'), { target: { value: 'clockwise' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(screen.getByText('1 × 2 px')).toBeTruthy());
+    expect(transformImage).toHaveBeenCalledWith(image(), expect.objectContaining({ operation: 'clockwise' }), before);
+    vi.mocked(bridge.restorePrivacy).mockResolvedValue({ ...image(), privacyRevision: 0 });
+    await fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(screen.getByText('2 × 1 px')).toBeTruthy());
+    await fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
+    await waitFor(() => expect(bridge.copyImage).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(bridge.copyImage).mock.calls[1][1]).toBe(before);
+    vi.mocked(bridge.restorePrivacy).mockResolvedValue(next);
+    await fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(screen.getByText('1 × 2 px')).toBeTruthy());
+  });
+  it('keeps the document and undo history intact when a native transform fails', async () => {
+    await openAndDraw();
+    vi.mocked(transformImage).mockRejectedValue(new Error('Background history is full'));
+    await fireEvent.change(screen.getByLabelText('Operation'), { target: { value: 'horizontal' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Background history is full'));
+    expect(screen.getByText('2 × 1 px')).toBeTruthy();
+    await fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
+    await waitFor(() => expect(bridge.copyImage).toHaveBeenCalledOnce());
+    expect(JSON.parse(vi.mocked(bridge.copyImage).mock.calls[0][1]).elements).toEqual([]);
+    expect(bridge.restorePrivacy).not.toHaveBeenCalled();
   });
   it('blocks raster transforms for an imported editable image', async () => {
     vi.mocked(bridge.openImage).mockResolvedValue({ ...image(), editable: true });
@@ -968,6 +1000,9 @@ describe('PDF viewing', () => {
     await fireEvent.click(screen.getByRole('button', {name:'Open an image'}));
     await waitFor(() => expect(screen.getByLabelText('PDF pages')).toBeTruthy());
     expect((screen.getByRole('button',{name:'Stamp'}) as HTMLButtonElement).disabled).toBe(true);
+    const canvasApply = document.querySelector<HTMLButtonElement>('.canvas-controls button[type=submit]')!;
+    expect(canvasApply.disabled).toBe(true);
+    expect(canvasApply.closest('fieldset')!.disabled).toBe(true);
     await fireEvent.click(screen.getByRole('button',{name:'Next PDF page'}));
     await waitFor(() => expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe('2'));
     expect(bridge.pdfPage).toHaveBeenCalledWith(info,1);

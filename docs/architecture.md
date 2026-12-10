@@ -96,3 +96,10 @@ is duplicated in the UI. See [app-shell.md](app-shell.md).
 - `core`, `formats`, `pdf`: unit tests + golden-image tests (render → compare PNG).
 - Round-trip tests: open → save → open gives an identical document, for every format.
 - CI on Linux, Windows, macOS for every change.
+
+Canvas transforms use the pure `core::canvas_document` parameter
+mapper and `core::canvas` raster operations. WASM commits one document history entry
+with a runtime background revision; the native session store shared with privacy
+edits retains matching exact rasters. These runtime identities are stripped from
+output, which embeds only the current background. No transform fields or platform
+APIs enter the core document schema.
