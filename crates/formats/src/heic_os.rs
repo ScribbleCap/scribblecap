@@ -121,11 +121,13 @@ mod platform {
         CLSID_WICImagingFactory, GUID_WICPixelFormat32bppRGBA, IWICImagingFactory,
         WICConvertBitmapSource, WICDecodeMetadataCacheOnDemand,
     };
+    use windows::Win32::System::Com::StructuredStorage::{
+        PROPVARIANT, PropVariantClear, PropVariantToUInt16,
+    };
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
     };
-    use windows::Win32::System::Variant::PropVariantToUInt16;
-    use windows::core::{PROPVARIANT, w};
+    use windows::core::w;
 
     use super::{RasterError, RasterImage, oriented, reserve};
 
@@ -165,10 +167,14 @@ mod platform {
             let frame = decoder.GetFrame(0).map_err(failed)?;
             let orientation = frame.GetMetadataQueryReader().ok().and_then(|reader| {
                 let mut value = PROPVARIANT::default();
-                reader
+                let orientation = reader
                     .GetMetadataByName(w!("/heifProps/Orientation"), &mut value)
-                    .ok()?;
-                PropVariantToUInt16(&value).ok()
+                    .and_then(|()| PropVariantToUInt16(&value))
+                    .ok();
+                // This windows-rs PROPVARIANT is raw, without a Drop implementation.
+                // Release any metadata allocation on success or conversion failure.
+                let _ = PropVariantClear(&mut value);
+                orientation
             });
             let (mut width, mut height) = (0u32, 0u32);
             frame.GetSize(&mut width, &mut height).map_err(failed)?;
@@ -304,6 +310,22 @@ mod tests {
         assert_close(&decoded, &expected, 6);
         let source = RasterImage::new(width as u32, height as u32, pixels).unwrap();
         assert_close(&decoded, &source, 24);
+    }
+
+    /// PNG is built into WIC, so CI can exercise actual decoding even without HEVC.
+    #[cfg(windows)]
+    #[test]
+    fn wic_decodes_builtin_png_without_hevc_extensions() {
+        let source = RasterImage::new(
+            2,
+            2,
+            vec![
+                255, 0, 0, 255, 0, 255, 0, 160, 0, 0, 255, 255, 64, 96, 128, 255,
+            ],
+        )
+        .unwrap();
+        let png = crate::encode(&source, crate::RasterFormat::Png).unwrap();
+        assert_eq!(super::decode(&png).unwrap(), source);
     }
 
     /// Hosted Windows runners lack the Store HEVC extension: then the error must
