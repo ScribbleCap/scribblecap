@@ -1,5 +1,4 @@
-//! ScribbleCap core for the editor UI, compiled to `wasm32-unknown-unknown`
-//! (decision 0011).
+//! ScribbleCap core for the editor UI, compiled to `wasm32-unknown-unknown`.
 //!
 //! The boundary is deliberately tiny: the UI copies a UTF-8 JSON request into memory
 //! from [`sc_alloc`], calls [`sc_call`], reads the JSON response it points to, and

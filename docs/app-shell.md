@@ -1,7 +1,6 @@
 # App shell and file output
 
 Svelte 5/TypeScript provides the shell inside Tauri 2; Canvas 2D displays images.
-[Decision 0006](decisions/0006-ui-framework.md) records the framework/native boundary.
 
 ## Behavior
 
@@ -74,7 +73,6 @@ before preparation finishes cancels dispatch. Keyboard activation copies instead
 Rust allocates gesture IDs so cancellation continues to work after a webview reload.
 The newest five share directories remain available for asynchronous recipients;
 older directories are removed once their native drag has also finished.
-See [decision 0013](decisions/0013-native-file-output.md) for native dependencies.
 
 Runtime smoke checks remain required on macOS, Windows and Linux: paste an image,
 draw an arrow, copy into another application; save/reopen PNG, JPEG and WebP;
@@ -103,8 +101,7 @@ u32 little-endian version and metadata byte length), UTF-8 JSON metadata, then
 straight RGBA8 bytes. Dimensions and command-specific options live in metadata;
 pixels are never expanded into a JSON number array. Both sides enforce the
 256 MiB pixel limit, exact dimensions and a 16 MiB metadata limit. Rust rejects
-JSON request bodies and unsupported packet versions. See
-[decision 0014](decisions/0014-bounded-sharing-and-binary-requests.md) and the
+JSON request bodies and unsupported packet versions. See the
 [4K preparation benchmark](pixel-ipc-benchmark.md).
 
 Encoded reads are limited to 512 MiB; display pixels to 256 MiB (roughly 67 million
@@ -160,14 +157,13 @@ It returns a u32 little-endian session revision followed by a SCIM image packet.
 `shell_restore_privacy` switches native background snapshots for session undo/redo.
 Only the active session's resources enter output; old snapshots are not serialized.
 Both commands allocate their response before changing the current native session.
-See [editor-tools.md](editor-tools.md) and decision 0017 for limits and behavior.
+See [editor-tools.md](editor-tools.md) for limits and behavior.
 
 ## Capture (M4-5)
 
 The Capture button (top left of the title bar) captures a region. Its menu offers
 **Window**, **Full screen**, **Previous region** and **Timer** (3, 5 or 10 s), and
-**Settings**. Design: `docs/superpowers/specs/2026-11-24-m4-5-capture-design.md`;
-decision: [0016](decisions/0016-in-app-capture.md).
+**Settings**. Design: `docs/superpowers/specs/2026-11-24-m4-5-capture-design.md`.
 
 - **Region / Window (macOS, Windows, X11).** The editor window hides, every display is
   captured, and one full-screen overlay per display shows the frozen picture. Drag to
@@ -287,7 +283,7 @@ for cancellation notifications. The temporary `ScribbleCap.png` lives in a priva
 unique OS temporary directory until completion/cancellation (or normal app exit).
 It can remain after a crash. Destination applications and the OS control their own
 copies. Undoing a privacy edit restores the previous pixels; apply/redo redaction
-before sharing when needed. See decision 0019 for the native approach and licences.
+before sharing when needed.
 
 ### System share desktop checklist (pending)
 
@@ -308,3 +304,45 @@ before sharing when needed. See decision 0019 for the native approach and licenc
 Automated checks cover SCOP framing, flat rendering, temporary file naming and
 cleanup, the command capability, Linux visibility and UI error handling. Native
 panel checks have not been completed in the agent environment.
+
+## Settings (M5-2)
+
+Settings are one JSON file, `settings.json` in the app config directory, written
+atomically by `app/src/settings.rs`. A missing or corrupt file gives the defaults;
+unknown keys are ignored and missing keys take their default, so older and newer
+versions can share a file. Each preference below is saved as soon as it changes.
+
+| Setting | Key | Default | Effect |
+|---|---|---|---|
+| Theme | `theme` | `system` | `system`, `light` or `dark`. Sets the native window theme (title bar, menus) and `data-theme` on the page root, which overrides the system scheme in `style.css`. |
+| Default colour | `toolColor` | `#e5194a` | Colour new annotations start with. |
+| Default size | `toolWidth` | `6` | Stroke size new annotations start with (2, 4, 6, 10 or 16). |
+| Default export format | `exportFormat` | `png` | `png`, `jpeg` or `webp`: the format the Export dialog opens on. Save still always writes an editable PNG. |
+| Hide ScribbleCap while capturing | `hideEditorOnCapture` | `true` | Off keeps the editor window on screen so it appears in the capture. |
+| Show tray/menu-bar icon | `showTrayIcon` | `true` | Off hides the icon. Closing the window then quits, and the Dock icon cannot be hidden, so the app is never left running with no way to reach it. |
+
+Changing the default colour or size also changes the current tool style. An invalid
+colour or size in the file falls back to its default. **Reset to defaults** asks
+first, then restores every setting, including the capture folder and the global
+shortcut. JPEG export quality is fixed at 90.
+
+HiDPI: the canvas backing store is sized by `devicePixelRatio`. The ratio is now
+re-read when the window moves to a display with another scale factor, not only when
+the window is resized.
+
+Native checks still to record on each OS:
+
+- Theme: Light and Dark each change the title bar and the page together and survive a
+  restart; Match system follows the OS setting live.
+- Tray icon: hiding and showing it works without a restart (Linux tray hosts vary);
+  with it hidden, closing the window quits.
+- HiDPI: drag the window between a 1x and a 2x display; the image and annotations
+  stay sharp without resizing the window. On Windows also try 125% and 150% scaling.
+
+## PDF page viewing
+
+The main editor can open or drop PDFs and navigate lazy page previews and
+thumbnails; see [pdf.md](pdf.md). PDF viewing uses SCIM version 2 flag 2, distinct
+from editable raster flag 1. This flag prompts a native PDF-session information
+request; subsequent page requests carry the session token. Overlay capabilities
+are unchanged. M6-3 keeps PDF editing and Save disabled.

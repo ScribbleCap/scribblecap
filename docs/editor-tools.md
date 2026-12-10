@@ -31,7 +31,7 @@ Font size is four times the base width (6 px gives 24 px text). Colour and size
 changes apply to selected text like other annotations. Selected text has one
 handle on its right edge that sets the wrapping width (at least one em); the
 numeric Resize selection sets it by width. The core lays out and paints text with
-the bundled Noto Sans ([decision 0009](decisions/0009-text-rendering.md)); hit
+the bundled Noto Sans; hit
 testing and the handle use the core's measured box (`measure` in
 [editor.md](editor.md#core-protocol)). Text with a glyph outside the bundled font is
 refused with an error and the previous text is kept.
@@ -63,7 +63,6 @@ clears history. The history-limit error says to save the current image and reope
 the saved file to continue privacy editing.
 Old disk files, clipboard images and previous exports are unchanged.
 
-See decision 0017, which supersedes the flatten-and-clear policy in decision 0015.
 Privacy requires the native desktop shell, as do save and clipboard output.
 
 ## Colour, size and native menus (M2-5)

@@ -20,9 +20,9 @@ existing parameters using floating-point coordinates; the schema stays version 1
 Text, stamp motifs and step digits stay upright and readable during flips and
 quarter turns. Resize scales positions independently in each axis, and scales
 stroke widths, text font/wrap sizes and badge diameters by `sqrt(sx*sy)` to preserve
-their proportions. Expand shifts every annotation by the image offset. See
-[decision 0020](decisions/0020-canvas-transform-annotations.md) for each element's
-mapping and inverse-test tolerance.
+their proportions. Expand shifts every annotation by the image offset. The parameter mapper in `core::canvas_document` defines each element's mapping;
+inverse-geometry tests allow floating-point rounding while document undo restores
+the exact stored parameters.
 
 A crop that clips annotations opens a confirmation dialog showing wholly hidden
 and partly clipped counts. Annotations are kept by default, including those outside

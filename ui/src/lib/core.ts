@@ -1,5 +1,5 @@
 import type { CanvasTransform } from './canvas-transform';
-// The core library running as WebAssembly (decision 0011). The document lives
+// The core library running as WebAssembly. The document lives
 // inside the module; the UI sends JSON requests (protocol: docs/editor.md) and
 // paints the paths it gets back. No geometry is computed here.
 

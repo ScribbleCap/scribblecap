@@ -4,7 +4,6 @@
 It captures displays, covered windows and regions. Output is straight-alpha RGBA8,
 without cursor; the standard Windows capture border remains enabled. Calls block:
 use a worker thread. No UI dispatcher or persistent permission prompt is required.
-See [decision 0010](decisions/0010-windows-capture.md).
 
 Unsupported systems return `Unsupported`; access denied becomes `PermissionDenied`;
 missing/filtered targets become `NotFound`; device failures, resize races, ten-second

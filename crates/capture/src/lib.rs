@@ -1,5 +1,4 @@
-//! ScribbleCap screen capture: one backend per OS behind a common trait
-//! (decision 0002).
+//! ScribbleCap screen capture: one backend per OS behind a common trait.
 //!
 //! Coordinates are **desktop points**: the global coordinate space the OS uses for
 //! window positions, origin at the top-left of the primary display, y down. Captured

@@ -5,7 +5,7 @@ _Status: version 1, 2026-10-29. Implemented in `crates/core` (`Document::from_js
 
 The editable document is one JSON object. Container formats (PNG, JPEG, WebP, later
 HEIF/AVIF and PDF) store it next to the flattened image, together with the binary
-resources it lists ([decision 0003](decisions/0003-save-format.md)). This page
+resources it lists. This page
 describes the JSON only; [editable-containers.md](editable-containers.md) specifies
 the PNG/JPEG/WebP envelope and resource bytes (roadmap M1-8).
 
@@ -185,7 +185,7 @@ The test suite parses this example, so it stays valid.
 
 ## Canvas transforms
 
-Decision [0020](decisions/0020-canvas-transform-annotations.md) keeps `scribblecap/1`
+Canvas transformation keeps `scribblecap/1`
 unchanged: transforms update existing numeric parameters, without matrix or rotation
 fields. Text, stamp motifs and step digits remain upright/readable. Crop retains
 out-of-canvas vectors unless the user explicitly deletes hidden annotations. Flat

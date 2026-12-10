@@ -12,6 +12,7 @@ mod menus;
 mod output;
 #[cfg(target_os = "linux")]
 mod output_linux;
+mod pdf;
 mod pixel_request;
 mod privacy;
 mod settings;
@@ -37,11 +38,19 @@ fn main() {
         .manage(background::Runtime::default())
         .manage(shell::DroppedImage::default())
         .manage(shell::ImageSession::default())
+        .manage(pdf::PdfState::default())
         .manage(privacy::PrivacyHistory::default())
         .manage(output::ShareState::default())
         .manage(capture::session::CaptureState::default())
         .setup(move |app| {
             app.manage(settings::initial(app.handle()));
+            let theme = app
+                .state::<settings::SettingsState>()
+                .0
+                .lock()
+                .map(|s| s.theme)
+                .unwrap_or_default();
+            app.handle().set_theme(theme.native());
             menus::install(app)?;
             background::initialize(app.handle());
             if let Some(action) = initial.clone() {
@@ -79,6 +88,8 @@ fn main() {
             background::shell_background_capture,
             settings::shell_set_background_settings,
             shell::shell_open_image,
+            pdf::shell_pdf_info,
+            pdf::shell_pdf_page,
             shell::shell_paste_image,
             shell::shell_drop_image,
             output::shell_copy_image,
@@ -91,6 +102,8 @@ fn main() {
             output::shell_begin_drag,
             output::shell_cancel_drag,
             settings::shell_get_settings,
+            settings::shell_set_preferences,
+            settings::shell_reset_settings,
             settings::shell_set_auto_save,
             settings::shell_choose_capture_folder,
             capture::shell_capture_state,

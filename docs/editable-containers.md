@@ -1,6 +1,6 @@
 # Editable PNG, JPEG and WebP (envelope version 1)
 
-_M1-8 implementation; wire format proposed in [decision 0008](decisions/0008-editable-container-layout.md)._
+_M1-8 implementation._
 
 Each file is a normal flattened image with one hidden editable document and its
 resources. Ordinary viewers display the flattened image. ScribbleCap reopens the

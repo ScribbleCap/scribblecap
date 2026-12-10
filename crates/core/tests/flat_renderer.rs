@@ -187,7 +187,7 @@ fn cases() -> Vec<(&'static str, Document)> {
     }
     // A label is text attached to another element: the scene shows the label
     // under the outlined target it belongs to. Rendering uses the label's own
-    // origin (decision 0009); attachment only matters to the editor.
+    // origin; attachment only matters to the editor.
     let mut labelled = doc(vec![
         rectangle(Rect::new(0.0, 0.0, 192.0, 144.0), Color::rgb(225, 232, 240)),
         Shape::Rectangle(Rectangle {
@@ -536,7 +536,7 @@ fn unrepresentable_geometry_returns_an_error() {
 
 #[test]
 fn label_text_renders_like_plain_text() {
-    // Decision 0009: labels share the plain outline style and render at their
+    // Labels share the plain outline style and render at their
     // stored origin; the attachment does not move or restyle them on export.
     let render_one = |style, attached_to| {
         let mut document = doc(vec![Shape::Rectangle(Rectangle {

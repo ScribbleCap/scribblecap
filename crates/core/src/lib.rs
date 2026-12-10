@@ -25,6 +25,5 @@ pub use geom::{Point, Rect, Size};
 pub use history::History;
 pub use path::{Path, PathEl};
 
-/// Value of the top-level `"format"` key in a saved ScribbleCap document
-/// (decision 0003).
+/// Value of the top-level `"format"` key in a saved ScribbleCap document.
 pub const DOCUMENT_FORMAT: &str = "scribblecap/1";

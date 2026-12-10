@@ -9,14 +9,24 @@
   color: var(--ink); background: var(--chrome); font-synthesis: none; text-rendering: optimizeLegibility;
 }
 @supports (color: AccentColor) { :root { --accent: AccentColor; } }
+/* Dark tokens: the system scheme unless Settings forces Light, or Settings forces Dark. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --chrome: #2a2a2d; --surface: #323236; --stage: #1c1c1e; --ink: #ececee; --ink-2: #98989d;
     --line: #3d3d41; --line-strong: #56565b; --hover: #3a3a3e;
     --mark: #ff3a68; --mark-hover: #ff5c80; --checker: #3a3a3e;
     --image-edge: rgb(255 255 255 / 16%); --image-shadow: rgb(0 0 0 / 55%);
     --error-ink: #ffb3c4; --error-bg: #3b1f27; --error-line: #5a2c38;
   }
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] {
+    color-scheme: dark;
+    --chrome: #2a2a2d; --surface: #323236; --stage: #1c1c1e; --ink: #ececee; --ink-2: #98989d;
+    --line: #3d3d41; --line-strong: #56565b; --hover: #3a3a3e;
+    --mark: #ff3a68; --mark-hover: #ff5c80; --checker: #3a3a3e;
+    --image-edge: rgb(255 255 255 / 16%); --image-shadow: rgb(0 0 0 / 55%);
+    --error-ink: #ffb3c4; --error-bg: #3b1f27; --error-line: #5a2c38;
 }
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; }
@@ -68,3 +78,6 @@ select, input { font: inherit; color: var(--ink); background: var(--surface); }
 
 @media (forced-colors: active) { .tool[aria-pressed='true'], button[aria-pressed='true'] { outline: 2px solid Highlight; } }
 @media (max-width: 850px) { .statusbar { flex-wrap: wrap; gap: 4px 10px; } }
+
+.workspace:has(.pdf-pages) { display: flex; }
+.workspace:has(.pdf-pages) .viewport { min-width: 0; flex: 1; }
