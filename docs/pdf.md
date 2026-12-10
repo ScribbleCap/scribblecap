@@ -25,6 +25,20 @@ The native source PDF stays in Rust. A session token rejects results from a PDF
 that has since been replaced. Failed opens retain the previous document. Limits:
 512 MiB input, 10,000 pages, and 64 Mi pixels / 16,384 pixels per render dimension.
 
+## Renderer and distribution
+
+The native `scribblecap-pdf` crate uses `pdfium-render` 0.9.7 (MIT OR Apache-2.0),
+with thread-safe bindings and the 8179 API surface. Rendering is serialized; core
+and core-wasm remain free of PDF and OS dependencies. SCIM v2 flag 2 identifies
+a read-only PDF page; source PDF bytes never cross IPC.
+
+The installer pins PDFium chromium/8206 archive SHA-256 digests for macOS arm64/x64,
+Windows x64 and Linux x64. It bundles the BSD-3-Clause licence and supplied third-party
+notices, rejects changed or oversized archives, and extracts only regular library
+and licence files. It does not enable V8 or XFA. Unsupported architectures need a
+compatible runtime supplied explicitly. Library loading uses app resources, a debug
+source resource or the absolute development override, never the working directory.
+
 ## Verification
 
 - Run the usual UI and Rust checks from AGENTS.md.

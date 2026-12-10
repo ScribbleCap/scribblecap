@@ -97,6 +97,12 @@ jobs:
         if: needs.changes.outputs.code == 'true'
         run: pnpm --dir ui install --frozen-lockfile
 
+      - name: Check Tauri runtime and JavaScript API compatibility
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          node --test .github/scripts/tauri-versions.test.mjs
+          node ui/scripts/check-tauri-versions.mjs
+
       - name: Test change detection
         if: needs.changes.outputs.code == 'true' && runner.os == 'Linux'
         run: node --test .github/scripts/change-scope.test.cjs
