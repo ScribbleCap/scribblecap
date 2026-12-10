@@ -208,7 +208,7 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   document in a `uuid` box. Uses libheif on all three OSes. HEIC/HEIF is
   read-only (no GPL-free, patent-free HEVC encoder); AVIF is read and written. Done when:
   open + save works on all three OSes or the gap is documented. Installers bundle
-  libheif, libde265 and aom as shared libraries ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
+  libheif and aom as shared libraries, without any HEVC decoder ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
 - [x] **M6-2 SVG as background** (was M1-7, resvg). Done when: SVG opens at chosen DPI,
   annotates, exports PNG. See [svg.md](svg.md).
 
@@ -224,6 +224,11 @@ PDF annotation (was M3). Adds the `pdf` crate.
 - [ ] **M6-6 Real redaction** removes underlying text/images. Done when: text
   extraction of the redacted area returns nothing.
 - [ ] **M6-7 Open PDFs annotated by other apps** (editable standard annotations).
+- [ ] **M6-8 Read HEIC through the OS decoder.** Installers ship no HEVC decoder
+  (patents). Decode HEIC/HEIF with ImageIO on macOS, WIC (with Microsoft's HEIF/HEVC
+  extensions) on Windows, and the user's installed libheif plugins on Linux. Done
+  when: release builds open HEIC where the OS can decode it, and show a clear
+  message where it cannot ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
 
 ## Later (not scheduled)
 

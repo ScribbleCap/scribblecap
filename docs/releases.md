@@ -11,7 +11,7 @@ suffix create a prerelease draft. The workflow creates one draft, then builds:
 | Windows | x86_64 | `.msi` |
 | Linux | x86_64 (Ubuntu 22.04 build environment) | `.AppImage`, `.deb` |
 
-Each job first builds libheif with its HEIC and AVIF codecs as shared libraries
+Each job first builds libheif with its AVIF codec (no HEVC) as shared libraries
 and bundles them ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
 The UI builds before Rust through Tauri's `beforeBuildCommand`. Packaging uses
 the repository's pinned Rust, Node, pnpm and Tauri CLI, with locked dependencies.
@@ -23,8 +23,8 @@ modify an already published release. A partial build remains a draft.
 
 1. Confirm CI is green for the tagged commit and all four packaging jobs passed.
 2. Download every installer from the draft, install on each supported OS and
-   architecture, and check open, annotate, copy, save and reopen. Open a HEIC and
-   an AVIF file and export AVIF. Check Linux
+   architecture, and check open, annotate, copy, save and reopen. Open an AVIF file
+   and export AVIF. Check Linux
    AppImage and Debian installation separately. Record the tested OS versions.
 3. Check that the draft contains both macOS architectures, the Windows MSI,
    AppImage and Debian package. Include known limitations in release notes.

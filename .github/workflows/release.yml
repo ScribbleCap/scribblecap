@@ -110,7 +110,7 @@ jobs:
       - name: Install checksum-pinned PDFium runtime
         run: python3 scripts/setup-pdfium.py
 
-      # libheif, libde265 and aom as shared libraries inside the installer
+      # libheif and aom (AVIF only, no HEVC) as shared libraries inside the installer
       # (LGPL; see docs/raster-formats.md). vcpkg's binary cache saves the
       # codec builds between releases.
       - name: Cache vcpkg binary packages

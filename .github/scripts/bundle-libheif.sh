@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Release builds only: build libheif with exactly the codecs ScribbleCap uses
-# (libde265 to read HEIC, aom to read and write AVIF; no HEVC encoder) as shared
-# libraries, stage them for the installer, and point the Rust build at them.
+# Release builds only: build libheif with only the aom codec (AVIF read and
+# write) as shared libraries, stage them for the installer, and point the Rust
+# build at them. No HEVC code ships: HEIC is decoded by the operating system
+# (HEVC patents; docs/raster-formats.md).
 #
-# Shared libraries keep the LGPL-3.0 libheif and libde265 replaceable by users
+# Shared libraries keep the LGPL-3.0 libheif replaceable by users
 # (docs/raster-formats.md). CI builds and tests use install-libheif.sh instead.
 #
 # Usage: bundle-libheif.sh <rust target triple>
@@ -66,13 +67,13 @@ fi
   cd "$work"
   "$vcpkg_exe" install --disable-metrics \
     --overlay-triplets="$repo/.github/vcpkg-triplets" \
-    --triplet="$triplet" "libheif[core,libde265,aom]"
+    --triplet="$triplet" "libheif[core,aom]"
 )
 installed="$vcpkg/installed/$triplet"
 
-# Fails the release if a GPL encoder slipped in through a port's defaults.
-if find "$installed" -iname '*x265*' | grep -q .; then
-  echo "x265 found in $installed; releases must not ship it" >&2
+# Fails the release if any HEVC codec slipped in through a port's defaults.
+if find "$installed" \( -iname '*x265*' -o -iname '*de265*' -o -iname '*kvazaar*' \) | grep -q .; then
+  echo "HEVC codec found in $installed; releases must not ship one" >&2
   exit 1
 fi
 
