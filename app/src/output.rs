@@ -165,8 +165,6 @@ pub(crate) fn prepare(
             EditableDocument::new(document, original.resources.clone())
                 .map_err(|e| e.to_string())?,
         )
-    } else if added.is_empty() {
-        None
     } else {
         Some(with_background(&source, overlay, id)?)
     };
@@ -248,6 +246,15 @@ fn format(path: &Path) -> Result<RasterFormat, String> {
         _ => Err("Choose a PNG, JPEG, WebP, TIFF, BMP or GIF filename extension.".into()),
     }
 }
+/// Editable saves must never silently discard annotations in a flat-only container.
+pub(crate) fn editable_format(path: &Path) -> Result<RasterFormat, String> {
+    match format(path) {
+        Ok(format @ (RasterFormat::Png | RasterFormat::Jpeg | RasterFormat::WebP)) => Ok(format),
+        _ => {
+            Err("Choose PNG, JPEG or WebP to keep annotations editable, or use Export flat.".into())
+        }
+    }
+}
 fn encode(
     image: &RasterImage,
     format: RasterFormat,
@@ -260,7 +267,14 @@ fn encode(
     }
 }
 type FileFilters = &'static [(&'static str, &'static [&'static str])];
-const SAVE_FORMATS: FileFilters = &[("PNG image (editable)", &["png"])];
+const SAVE_FORMATS: FileFilters = &[
+    ("PNG image (editable)", &["png"]),
+    (
+        "JPEG image (editable; transparency becomes white)",
+        &["jpg", "jpeg"],
+    ),
+    ("WebP image (editable)", &["webp"]),
+];
 const EXPORT_FORMATS: FileFilters = &[
     ("PNG image", &["png"]),
     ("JPEG image", &["jpg", "jpeg"]),
@@ -443,7 +457,7 @@ pub async fn shell_save_image(
                     "Save image as"
                 })
                 .set_file_name(suggested_name(&name, extension));
-            // Save always writes an editable PNG; Export offers each flat format,
+            // Save offers editable containers; Export offers each flat format,
             // starting with the one chosen in Settings.
             let filters = if flat {
                 export_formats(extension)
@@ -462,13 +476,13 @@ pub async fn shell_save_image(
             if flat {
                 with_default_extension(selected, extension)
             } else {
-                selected.with_extension("png")
+                with_default_extension(selected, "png")
             }
         };
         let format = if flat {
             format(&target)?
         } else {
-            RasterFormat::Png
+            editable_format(&target)?
         };
         let bytes = encode(&prepared.preview, format, prepared.editable.as_ref())?;
         // Export flat always creates a separate file for editable inputs, even when
@@ -752,7 +766,15 @@ mod tests {
     #[test]
     fn all_flat_formats_save_as_valid_images() {
         let directory = tempfile::tempdir().unwrap();
-        let image = image(1, 1, vec![255, 0, 0, 255]).unwrap();
+        let source = image(8, 8, vec![255; 8 * 8 * 4]).unwrap();
+        let image = prepare(
+            source,
+            &annotated_document().to_json().unwrap(),
+            None,
+            false,
+        )
+        .unwrap()
+        .preview;
         for extension in ["png", "jpg", "webp", "tiff", "bmp", "gif"] {
             let path = directory.path().join(format!("test.{extension}"));
             atomic_save(
@@ -760,14 +782,22 @@ mod tests {
                 &encode(&image, format(&path).unwrap(), None).unwrap(),
             )
             .unwrap();
+            let opened = scribblecap_formats::open(&std::fs::read(&path).unwrap()).unwrap();
             assert_eq!(
-                scribblecap_formats::open(&std::fs::read(&path).unwrap())
-                    .unwrap()
-                    .raster
-                    .image
-                    .width(),
-                1
+                (opened.raster.image.width(), opened.raster.image.height()),
+                (8, 8)
             );
+            assert_eq!(opened.raster.format, format(&path).unwrap());
+            assert!(opened.editable.is_none());
+            // Every flat output contains the drawn red line, never just its background.
+            let center = &opened.raster.image.pixels()[(4 * 8 + 4) * 4..][..4];
+            assert!(
+                i16::from(center[0]) - i16::from(center[1]) > 60,
+                "{extension}: {center:?}"
+            );
+            if extension != "jpg" {
+                assert_eq!(opened.raster.image, image);
+            }
             atomic_save(
                 &path,
                 &encode(&image, format(&path).unwrap(), None).unwrap(),
@@ -775,6 +805,51 @@ mod tests {
             .unwrap();
         }
         assert!(format(Path::new("test.pdf")).is_err());
+    }
+    #[test]
+    fn editable_save_formats_retain_annotations_and_original_pixels() {
+        let source = image(8, 8, vec![255; 8 * 8 * 4]).unwrap();
+        let prepared = prepare(
+            source.clone(),
+            &annotated_document().to_json().unwrap(),
+            None,
+            true,
+        )
+        .unwrap();
+        let editable = prepared.editable.as_ref().unwrap();
+        for extension in ["png", "jpg", "jpeg", "WEBP"] {
+            let format = editable_format(Path::new(&format!("notes.{extension}"))).unwrap();
+            let bytes = encode(&prepared.preview, format, Some(editable)).unwrap();
+            let opened = scribblecap_formats::open(&bytes).unwrap();
+            assert_eq!(opened.raster.format, format);
+            assert_eq!(opened.editable.as_ref(), Some(editable));
+            assert_eq!(
+                scribblecap_formats::decode(&opened.editable.unwrap().resources[0].bytes)
+                    .unwrap()
+                    .image,
+                source
+            );
+            if format != RasterFormat::Jpeg {
+                assert_eq!(opened.raster.image, prepared.preview);
+            }
+        }
+        for extension in ["tiff", "bmp", "gif", "pdf"] {
+            assert!(editable_format(Path::new(&format!("notes.{extension}"))).is_err());
+        }
+    }
+    #[test]
+    fn saving_without_annotations_still_preserves_an_editable_background() {
+        let source = image(8, 8, vec![255; 8 * 8 * 4]).unwrap();
+        let document = scribblecap_core::Document::new(scribblecap_core::Size::new(8., 8.));
+        let prepared = prepare(source.clone(), &document.to_json().unwrap(), None, true).unwrap();
+        let editable = prepared.editable.unwrap();
+        assert!(editable.document.elements.is_empty());
+        assert_eq!(
+            scribblecap_formats::decode(&editable.resources[0].bytes)
+                .unwrap()
+                .image,
+            source
+        );
     }
     #[test]
     fn failed_atomic_save_preserves_an_existing_destination() {
@@ -828,7 +903,14 @@ mod tests {
         );
         let webp = std::path::PathBuf::from("/tmp/export.webp");
         assert_eq!(with_default_extension(webp.clone(), "png"), webp);
-        assert!(SAVE_FORMATS.iter().all(|(_, e)| *e == ["png"]));
+        assert_eq!(SAVE_FORMATS[0].1, ["png"]);
+        assert_eq!(
+            SAVE_FORMATS
+                .iter()
+                .flat_map(|(_, e)| e.iter().copied())
+                .collect::<Vec<_>>(),
+            ["png", "jpg", "jpeg", "webp"]
+        );
         for extension in EXPORT_FORMATS.iter().flat_map(|(_, e)| e.iter()) {
             assert!(
                 format(Path::new(&format!("x.{extension}"))).is_ok(),

@@ -50,15 +50,22 @@ the complete image; selection handles and viewport zoom are excluded. The Share
 menu also offers Export flat. Output operations serialize with input and editing,
 and cancellation or failure leaves the current image and annotations intact.
 
-Save always writes an editable PNG. It goes straight back to the opened file only
-when that file is already an editable PNG; for any other file (a photo, a plain
-PNG) or a pasted image, the first Save opens a dialog suggesting `<name>.png`, so
-the original is never replaced. Later Saves go to that PNG. Save As always asks.
-Export flat offers PNG, JPEG, WebP, TIFF, BMP and GIF as separate file types and
-writes a flat image in the chosen one; a name typed without an extension becomes
-PNG. Encoding completes before a same-folder temporary file is written, synced and
-atomically persisted. A replaced file keeps its permissions; a new file gets 0644
-on macOS and Linux. Saved PNGs include the original normalized PNG background.
+Save defaults to an editable PNG for a new image. Save As also offers editable
+JPEG and WebP; its destination's extension selects the container. A filename without
+an extension becomes PNG. Subsequent Saves keep that destination and format.
+An opened ScribbleCap editable PNG, JPEG or WebP can be saved in place; a plain
+photo (including a plain PNG) or pasted image first gets a dialog suggesting
+`<name>.png`, so Save never automatically replaces the original. Save As always asks.
+JPEG uses quality 90 and composites transparency on white; PNG and WebP preserve
+transparency and lossless pixels. Every editable save retains the normalized PNG
+background and annotations, including when there are no annotations yet.
+
+Export flat offers PNG, JPEG, WebP, TIFF, BMP and GIF as separate file types. Its
+initial format and suggested extension follow Settings; an explicitly typed supported
+extension wins. A name without an extension uses that initial format. TIFF, BMP and
+GIF are flat-only and cannot be chosen for editable Save. Encoding completes before
+a same-folder temporary file is written, synced and atomically persisted. A replaced
+file keeps its permissions; a new file gets 0644 on macOS and Linux.
 
 Imported editable documents and their binary resources are preserved. This session
 adds annotations above the imported preview; new element IDs are remapped before
@@ -75,8 +82,8 @@ The newest five share directories remain available for asynchronous recipients;
 older directories are removed once their native drag has also finished.
 
 Runtime smoke checks remain required on macOS, Windows and Linux: paste an image,
-draw an arrow, copy into another application; save/reopen PNG, JPEG and WebP;
-export flat TIFF, BMP and GIF; drag into a file manager and a chat/email application;
+draw an arrow, copy into another application; save/reopen editable PNG, JPEG and
+WebP, then Save again without a dialog; export flat TIFF, BMP and GIF; drag into a file manager and a chat/email application;
 cancel Save As; verify a failed save preserves the original. GTK delivery requires
 a real Linux session, in addition to passing Linux CI.
 
