@@ -1,0 +1,22 @@
+name: Commit and PR title rules
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const { lint } = require('./.github/scripts/message-lint.cjs');
+            lint(context, core);

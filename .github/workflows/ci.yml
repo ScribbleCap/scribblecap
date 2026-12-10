@@ -122,7 +122,7 @@ jobs:
 
       - name: Test change detection
         if: needs.changes.outputs.code == 'true' && runner.os == 'Linux'
-        run: node --test .github/scripts/change-scope.test.cjs
+        run: node --test .github/scripts/change-scope.test.cjs .github/scripts/message-lint.test.cjs
 
       - name: Lint UI
         if: needs.changes.outputs.code == 'true'

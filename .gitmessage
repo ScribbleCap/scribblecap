@@ -1,0 +1,22 @@
+
+# <Imperative summary, max 72 chars, no trailing period> (<TASK-ID or #issue>)
+#
+# <Body: what changed and why, wrapped at 72 columns. Required unless the
+#  subject says everything (docs typo, roadmap tick). Name new
+#  dependencies with their licence and any file-format or decision impact.>
+#
+# <Trailers, one per line, after a blank line:>
+# Refs: #123            (or Closes: #123 when this commit fully resolves it)
+# Co-Authored-By: Name <email>
+#
+# Rules (docs/contributing/commits.md):
+#  - Subject: imperative mood ("Add", "Fix", not "Added"/"Fixes"),
+#    capitalised, <= 72 chars, no trailing period, no type prefix
+#    (no "feat:"/"fix:").
+#  - End with the roadmap task id, e.g. (M4-2), or the issue, e.g. (#123).
+#  - Blank line between subject, body and trailers.
+#  - Body lines <= 72 chars; explain why, not a file list.
+#  - One logical change per commit; tests and docs in the same commit.
+#  - Never mention or include re-work/, decompiled code or Skitch assets.
+#
+# Use this template: git config commit.template .gitmessage

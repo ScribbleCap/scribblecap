@@ -30,6 +30,14 @@ inspired by the discontinued Skitch for Mac. Full picture: [docs/vision.md](docs
 6. Explain a hard-to-reverse choice (new dependency, format change, platform approach)
    in the PR description and the relevant doc.
 
+## Commits and pull requests
+
+Follow [docs/contributing/commits.md](docs/contributing/commits.md) for every commit
+and [docs/contributing/pull-requests.md](docs/contributing/pull-requests.md) for every
+PR: imperative subject <= 72 chars ending in `(TASK-ID)` or `(#issue)`, no type
+prefixes, body explaining why, every PR template section filled in. CI enforces
+the title and commit rules (`.github/workflows/message-lint.yml`).
+
 ## Hard rules
 
 - **Clean room.** `re-work/` (decompiler output) and any copy of `Skitch.app` are reference material only. Never copy
