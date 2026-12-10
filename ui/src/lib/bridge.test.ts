@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pixelRequest } from './pixel-request';
 import { invoke } from '@tauri-apps/api/core';
-import { openImage, pasteImage, copyImage, saveImage, dragImage, shareImage, privacyImage, restorePrivacy } from './bridge';
+import { openImage, pasteImage, droppedImage, copyImage, saveImage, dragImage, shareImage, privacyImage, restorePrivacy } from './bridge';
+import { setSvgDpi } from './svg-dpi';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }));
 beforeEach(() => vi.mocked(invoke).mockReset());
@@ -20,6 +21,17 @@ describe('native image transport', () => {
     bytes.set([255, 0, 0, 255], 20);
     vi.mocked(invoke).mockResolvedValueOnce(bytes.buffer).mockResolvedValueOnce(Array.from(bytes));
     expect((await openImage())?.pixels).toEqual((await pasteImage())?.pixels);
+  });
+  it('sends the chosen SVG resolution with every native input request', async () => {
+    setSvgDpi(288);
+    vi.mocked(invoke).mockResolvedValue(new ArrayBuffer(0));
+    await openImage(); await pasteImage(); await droppedImage();
+    expect(vi.mocked(invoke).mock.calls).toEqual([
+      ['shell_open_image', { svgDpi: 288 }],
+      ['shell_paste_image', { svgDpi: 288 }],
+      ['shell_drop_image', { svgDpi: 288 }],
+    ]);
+    localStorage.clear();
   });
 });
 

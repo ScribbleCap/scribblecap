@@ -11,6 +11,7 @@
   import CanvasControls from './lib/CanvasControls.svelte';
   import { transformImage, type CanvasTransform } from './lib/canvas-transform';
   import PdfPages from './lib/PdfPages.svelte';
+  import SvgDpiControl from './lib/SvgDpiControl.svelte';
   import CaptureMenu from './lib/CaptureMenu.svelte';
   import SettingsPanel from './lib/SettingsPanel.svelte';
   import UnsavedPrompt from './lib/UnsavedPrompt.svelte';
@@ -886,7 +887,7 @@
           <h1>A picture is a good place to start.</h1>
           <p>Open an image or paste a screenshot<br />to bring it onto your canvas.</p>
           <button class="primary large" onclick={openImage} disabled={busy}>Open an image</button>
-          <span class="formats">Opens images and PDFs in the desktop app.</span>
+          <span class="formats">Opens images, SVGs and PDFs in the desktop app.</span>
         </div>
       {/if}
     </div>
@@ -899,6 +900,7 @@
     <span class="file-info" title={image?.name}>{image ? image.name : 'No image open'}</span>
     {#if image}<span class="dimensions">{image.width.toLocaleString()} × {image.height.toLocaleString()} px</span>{/if}
     <span id="viewport-help" class="visually-hidden">{image ? 'Drag to draw. Privacy tools edit the background and keep session undo. Use Annotations for keyboard creation, selection and resizing; Privacy for numeric regions. Hold Space to pan. Arrow keys move the selection.' : `${mod}O to open, ${mod}V to paste.`}</span>
+    {#if bridge.desktop}<SvgDpiControl disabled={busy} />{/if}
     <button class="notices-link" onclick={() => notices.showModal()}>Third-party notices</button>
     <div class="zoom-actions" aria-label="Zoom controls">
       <button onclick={fit} disabled={!image} title={`Fit image (${mod}0)`}>Fit</button>

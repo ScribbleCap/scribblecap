@@ -6,8 +6,10 @@ Svelte 5/TypeScript provides the shell inside Tauri 2; Canvas 2D displays images
 
 **Open image** uses a native single-file picker. Rust's formats crate decodes PNG,
 JPEG, WebP, HEIC/HEIF, AVIF, TIFF, BMP and GIF (first frame), including EXIF
-orientation (HEIF rotation for HEIC/AVIF). **Paste
-image** reads an image from the system clipboard. Text-only or unavailable clipboard
+orientation (HEIF rotation for HEIC/AVIF), and rasterises SVG/SVGZ at the
+resolution chosen in the status bar's **SVG** menu (M6-2, [svg.md](svg.md)).
+**Paste image** reads an image from the system clipboard, or SVG markup copied
+as text. Text-only or unavailable clipboard
 content produces a recoverable message. Copy image writes pixels only when explicitly
 requested.
 
@@ -143,7 +145,7 @@ interaction/transform tests rather than claimed as fully automated native QA.
 
 ## File drops (D6a)
 
-Drop one image anywhere on the window to open it. Native OS paths enter the same
+Drop one image (raster or SVG) anywhere on the window to open it. Native OS paths enter the same
 bounded decoder as Open; JavaScript cannot supply a filesystem path. A failed or
 multiple-file drop leaves the current image and annotations intact. Browser-only
 preview supports one dropped Blob. Native drop delivery still needs desktop smoke tests.
