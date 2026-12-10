@@ -25,7 +25,7 @@ _Status: accepted stack; module layout proposed._
 |---|---|---|
 | `core` | Document model, JSON (de)serialisation, undo history, **geometry** (arrow outline, freehand smoothing + curve fit, shapes, text layout boxes), flat rendering for export (tiny-skia) | UI, OS APIs |
 | `formats` | Read/write images (PNG, JPEG, HEIF/AVIF, WebP, TIFF, BMP, GIF, SVG→raster), embed/extract the editable document | UI, OS APIs |
-| `pdf` (added in M6) | Render PDF pages, write standard annotations + embedded document as an incremental update | UI, OS APIs |
+| `pdf` (`scribblecap-pdf`, M6-3) | Render PDF pages, write standard annotations + embedded document as an incremental update | UI, OS APIs |
 | `capture` | Screen/window/region capture, one backend per OS; Linux uses `formats` at runtime to decode portal screenshots | UI |
 
 `capture` exposes one `Capturer` trait (`list_windows`, `displays`, `capture_screen`,
@@ -56,7 +56,7 @@ rounding, session detection) live in `x11_pixels.rs` and are tested on every OS.
 | `cli` | Headless commands for scripts and agents ([cli.md](cli.md)) | UI |
 | `core-wasm` | Core for the editor UI: holds the open document, answers JSON edit requests with paths ([editor.md](editor.md)) | UI, OS APIs |
 
-Layout on disk: `crates/{core,formats,capture,cli}`, `app/` (Tauri), `ui/`; see the
+Layout on disk: `crates/{core,formats,capture,cli,pdf}`, `app/` (Tauri), `ui/`; see the
 table in `AGENTS.md`.
 
 ## Key ideas

@@ -10,7 +10,7 @@ import * as background from './lib/background';
 vi.mock('./lib/background',()=>({backgroundStatus:vi.fn().mockResolvedValue({trayAvailable:true,hotkeyAvailable:true,hotkeyError:null,trayNote:null,platform:'macos'}),setBackgroundSettings:vi.fn(),backgroundReady:vi.fn().mockResolvedValue(undefined),showEditor:vi.fn().mockResolvedValue(undefined),finishQuit:vi.fn().mockResolvedValue(undefined),backgroundCapture:vi.fn()}));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 const platform = vi.hoisted(() => ({ desktop: true, systemShareSupported: true }));
-vi.mock('./lib/bridge', () => ({ droppedImage: vi.fn(), shareImage: vi.fn(), get systemShareSupported() { return platform.systemShareSupported; }, saveImage: vi.fn(), copyImage: vi.fn(), dragImage: vi.fn(), restorePrivacy: vi.fn(), privacyImage: vi.fn(), beginDrag: vi.fn(), cancelDrag: vi.fn(), get desktop() { return platform.desktop; }, openImage: vi.fn(), pasteImage: vi.fn(), browserImage: vi.fn() }));
+vi.mock('./lib/bridge', () => ({ droppedImage: vi.fn(), pdfPage: vi.fn(), shareImage: vi.fn(), get systemShareSupported() { return platform.systemShareSupported; }, saveImage: vi.fn(), copyImage: vi.fn(), dragImage: vi.fn(), restorePrivacy: vi.fn(), privacyImage: vi.fn(), beginDrag: vi.fn(), cancelDrag: vi.fn(), get desktop() { return platform.desktop; }, openImage: vi.fn(), pasteImage: vi.fn(), browserImage: vi.fn() }));
 vi.mock('./lib/capture', () => ({ cancelCapture: vi.fn().mockResolvedValue(undefined), captureState: vi.fn(), captureImage: vi.fn(), captureTimer: vi.fn(), captureResult: vi.fn(), getSettings: vi.fn(), setAutoSave: vi.fn(), chooseCaptureFolder: vi.fn() }));
 // The real core WebAssembly module (built by `pnpm test`), loaded from disk; a fresh
 // instance per test keeps documents independent.
@@ -956,5 +956,21 @@ describe('system share', () => {
     expect(vi.mocked(bridge.shareImage).mock.calls[0][2]).toEqual(rect);
     expect(menu.open).toBe(false);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Share panel unavailable'));
+  });
+});
+
+describe('PDF viewing', () => {
+  it('opens a multi-page PDF, navigates without losing the session and disables raster edits', async () => {
+    const info = { token: 12, name: 'pages.pdf', page: 0, pages: [{width:200,height:300},{width:300,height:200}] };
+    vi.mocked(bridge.openImage).mockResolvedValue({ ...image('pages.pdf'), pdfPage: true, pdf: info });
+    vi.mocked(bridge.pdfPage).mockImplementation(async (_info, page) => ({ ...image('pages.pdf'), pdfPage:true, pdf: {...info,page} }));
+    render(App);
+    await fireEvent.click(screen.getByRole('button', {name:'Open an image'}));
+    await waitFor(() => expect(screen.getByLabelText('PDF pages')).toBeTruthy());
+    expect((screen.getByRole('button',{name:'Stamp'}) as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.click(screen.getByRole('button',{name:'Next PDF page'}));
+    await waitFor(() => expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe('2'));
+    expect(bridge.pdfPage).toHaveBeenCalledWith(info,1);
+    expect((screen.getByRole('button',{name:'Next PDF page'}) as HTMLButtonElement).disabled).toBe(true);
   });
 });

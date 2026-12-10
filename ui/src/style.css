@@ -78,3 +78,6 @@ select, input { font: inherit; color: var(--ink); background: var(--surface); }
 
 @media (forced-colors: active) { .tool[aria-pressed='true'], button[aria-pressed='true'] { outline: 2px solid Highlight; } }
 @media (max-width: 850px) { .statusbar { flex-wrap: wrap; gap: 4px 10px; } }
+
+.workspace:has(.pdf-pages) { display: flex; }
+.workspace:has(.pdf-pages) .viewport { min-width: 0; flex: 1; }

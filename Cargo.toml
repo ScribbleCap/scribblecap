@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/core-wasm", "crates/formats", "crates/capture", "crates/cli", "app"]
+members = ["crates/core", "crates/core-wasm", "crates/formats", "crates/capture", "crates/cli", "crates/pdf", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,7 @@ publish = false
 scribblecap-core = { path = "crates/core" }
 scribblecap-formats = { path = "crates/formats" }
 scribblecap-capture = { path = "crates/capture" }
+scribblecap-pdf = { path = "crates/pdf" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 tauri = { version = "2.12", features = [] }

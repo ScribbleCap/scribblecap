@@ -41,5 +41,8 @@ it('decodes editable flags and rejects unknown flags in version 2', () => {
   header.setUint32(4, 2, true); header.setUint32(20, 1, true);
   expect(decodeImagePacket(bytes.buffer)?.editable).toBe(true);
   header.setUint32(20, 2, true);
+  expect(decodeImagePacket(bytes.buffer)?.pdfPage).toBe(true);
+  expect(decodeImagePacket(bytes.buffer)?.editable).toBeUndefined();
+  header.setUint32(20, 3, true);
   expect(() => decodeImagePacket(bytes.buffer)).toThrow();
 });

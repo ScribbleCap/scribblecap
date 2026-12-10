@@ -88,6 +88,10 @@ pub(crate) fn remember(
     target: Option<PathBuf>,
 ) -> Result<(), String> {
     crate::privacy::reset(app)?;
+    *app.state::<crate::pdf::PdfState>()
+        .0
+        .lock()
+        .map_err(|_| "PDF session is unavailable.")? = None;
     *app.state::<ImageSession>()
         .0
         .lock()
@@ -111,11 +115,32 @@ pub(crate) fn save_in_place(editable: bool, path: &Path) -> bool {
             .is_some_and(|e| e.eq_ignore_ascii_case("png"))
 }
 
-type OpenedInput = (String, Vec<u8>, Option<EditableDocument>, RasterImage);
-fn read_image(path: &Path) -> Result<OpenedInput, String> {
+type OpenedInput = (
+    String,
+    Vec<u8>,
+    Option<EditableDocument>,
+    RasterImage,
+    Option<crate::pdf::PdfInput>,
+);
+fn read_image(app: Option<&AppHandle>, path: &Path) -> Result<OpenedInput, String> {
     let file = std::fs::File::open(path)
         .map_err(|e| format!("The image file could not be opened: {e}"))?;
     let bytes = read_limited(file, MAX_FILE_BYTES)?;
+    if bytes.starts_with(b"%PDF-") {
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let (pdf, preview) = crate::pdf::open(
+            app.ok_or("PDF rendering requires the desktop app.")?,
+            bytes,
+            name.clone(),
+        )?;
+        let mut packet = loaded_packet(&name, preview.clone(), true)?;
+        packet[20..24].copy_from_slice(&2u32.to_le_bytes());
+        return Ok((name, packet, None, preview, Some(pdf)));
+    }
     // Damaged editable metadata is an error, never silently flattened on save.
     let opened = scribblecap_formats::open(&bytes)
         .map_err(|e| format!("This image could not be opened. {e}"))?;
@@ -126,7 +151,7 @@ fn read_image(path: &Path) -> Result<OpenedInput, String> {
         .into_owned();
     let preview = opened.raster.image;
     let bytes = loaded_packet(&name, preview.clone(), opened.editable.is_some())?;
-    Ok((name, bytes, opened.editable, preview))
+    Ok((name, bytes, opened.editable, preview, None))
 }
 
 pub(crate) fn set_title(app: &AppHandle, name: &str) {
@@ -163,11 +188,16 @@ pub async fn shell_drop_image(app: AppHandle) -> Result<Response, String> {
         return Ok(Response::new(Vec::new()));
     };
     let target = path.clone();
-    let (name, bytes, editable, preview) =
-        tauri::async_runtime::spawn_blocking(move || read_image(&path))
+    let worker = app.clone();
+    let (name, bytes, editable, preview, pdf) =
+        tauri::async_runtime::spawn_blocking(move || read_image(Some(&worker), &path))
             .await
             .map_err(|e| format!("Image opening stopped: {e}"))??;
     remember(&app, editable, preview, Some(target))?;
+    *app.state::<crate::pdf::PdfState>()
+        .0
+        .lock()
+        .map_err(|_| "PDF session is unavailable.")? = pdf;
     set_title(&app, &name);
     Ok(Response::new(bytes))
 }
@@ -179,10 +209,12 @@ pub async fn shell_open_image(app: AppHandle) -> Result<Response, String> {
         let selected = worker
             .dialog()
             .file()
-            .set_title("Open an image")
+            .set_title("Open an image or PDF")
             .add_filter(
                 "Images",
-                &["png", "jpg", "jpeg", "webp", "tif", "tiff", "bmp", "gif"],
+                &[
+                    "png", "jpg", "jpeg", "webp", "tif", "tiff", "bmp", "gif", "pdf",
+                ],
             )
             .blocking_pick_file();
         let Some(selected) = selected else {
@@ -191,14 +223,19 @@ pub async fn shell_open_image(app: AppHandle) -> Result<Response, String> {
         let path = selected
             .into_path()
             .map_err(|e| format!("The selected file is unavailable: {e}"))?;
-        read_image(&path)
-            .map(|(name, bytes, editable, preview)| Some((name, bytes, editable, preview, path)))
+        read_image(Some(&worker), &path).map(|(name, bytes, editable, preview, pdf)| {
+            Some((name, bytes, editable, preview, pdf, path))
+        })
     })
     .await
     .map_err(|e| format!("Image opening stopped: {e}"))?;
     match result? {
-        Some((name, bytes, editable, preview, target)) => {
+        Some((name, bytes, editable, preview, pdf, target)) => {
             remember(&app, editable, preview, Some(target))?;
+            *app.state::<crate::pdf::PdfState>()
+                .0
+                .lock()
+                .map_err(|_| "PDF session is unavailable.")? = pdf;
             set_title(&app, &name);
             Ok(Response::new(bytes))
         }
@@ -258,10 +295,10 @@ mod tests {
             std::env::temp_dir().join(format!("scribblecap-shell-test-{}.png", std::process::id()));
         let image = RasterImage::new(1, 1, vec![255, 0, 0, 255]).unwrap();
         std::fs::write(&path, encode(&image, RasterFormat::Png).unwrap()).unwrap();
-        let result = read_image(&path);
+        let result = read_image(None, &path);
         std::fs::remove_file(&path).unwrap();
         assert_eq!(result.unwrap().1.last(), Some(&255));
-        assert!(read_image(&path).is_err());
+        assert!(read_image(None, &path).is_err());
     }
 
     #[test]

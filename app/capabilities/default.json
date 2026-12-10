@@ -9,6 +9,8 @@
     "core:default",
     "core:window:allow-start-dragging",
     "allow-shell-open-image",
+    "allow-shell-pdf-info",
+    "allow-shell-pdf-page",
     "allow-shell-paste-image",
     "allow-shell-drop-image",
     "allow-shell-copy-image",

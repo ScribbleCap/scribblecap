@@ -89,9 +89,19 @@ jobs:
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
 
+      - name: Install checksum-pinned PDFium runtime
+        if: needs.changes.outputs.code == 'true'
+        run: python3 scripts/setup-pdfium.py
+
       - name: Install UI dependencies
         if: needs.changes.outputs.code == 'true'
         run: pnpm --dir ui install --frozen-lockfile
+
+      - name: Check Tauri runtime and JavaScript API compatibility
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          node --test .github/scripts/tauri-versions.test.mjs
+          node ui/scripts/check-tauri-versions.mjs
 
       - name: Test change detection
         if: needs.changes.outputs.code == 'true' && runner.os == 'Linux'
@@ -120,3 +130,9 @@ jobs:
       - name: Test Rust
         if: needs.changes.outputs.code == 'true'
         run: cargo test --workspace --locked
+
+      - name: Test native PDF rendering
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          export SCRIBBLECAP_PDFIUM_PATH="$(python3 -c 'import pathlib,platform; print(pathlib.Path("app/pdfium").resolve() / ({"Darwin":"lib/libpdfium.dylib","Windows":"bin/pdfium.dll","Linux":"lib/libpdfium.so"}[platform.system()]))')"
+          cargo test -p scribblecap-pdf --locked -- --ignored

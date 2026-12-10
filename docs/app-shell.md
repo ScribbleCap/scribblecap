@@ -338,3 +338,11 @@ Native checks still to record on each OS:
   with it hidden, closing the window quits.
 - HiDPI: drag the window between a 1x and a 2x display; the image and annotations
   stay sharp without resizing the window. On Windows also try 125% and 150% scaling.
+
+## PDF page viewing
+
+The main editor can open or drop PDFs and navigate lazy page previews and
+thumbnails; see [pdf.md](pdf.md). PDF viewing uses SCIM version 2 flag 2, distinct
+from editable raster flag 1. This flag prompts a native PDF-session information
+request; subsequent page requests carry the session token. Overlay capabilities
+are unchanged. M6-3 keeps PDF editing and Save disabled.
