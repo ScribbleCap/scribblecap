@@ -128,9 +128,10 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
 - [x] **M2-8 Pixelate and redact** (destructive; original replaced in stored resource).
   Background-only privacy edits preserve annotations and session undo;
   extraction regression tests cover current-resource-only saves.
-- [ ] **M2-9 Copy, drag-out, save / save as** in every supported format.
-  Current annotations render through core. Save writes an editable PNG and never
-  replaces an opened photo; Export writes a flat PNG, JPEG, WebP, TIFF, BMP or GIF.
+- [~] **M2-9 Copy, drag-out, save / save as** in every supported format.
+  Current annotations render through core. Save defaults to editable PNG; Save As
+  also offers editable JPEG/WebP. Plain photos are never overwritten automatically;
+  Export writes a flat PNG, JPEG, WebP, TIFF, BMP or GIF.
   Atomic writes, native drag-out and binary pixel requests implemented. Desktop clipboard,
   dialogs and drag delivery smoke checks remain on all three OSes; see [app-shell.md](app-shell.md).
 - [x] **M2-10 Stamps and step counters.** Newly authored Signal vector set,

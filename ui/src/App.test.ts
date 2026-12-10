@@ -662,6 +662,16 @@ describe('file output with the real editing core', () => {
     await fireEvent.pointerUp(window);
     expect(bridge.cancelDrag).toHaveBeenCalledWith(27);
   });
+  it.each(['notes.jpg', 'notes.webp'])('keeps the %s Save As destination for the next Save', async (name) => {
+    vi.mocked(bridge.saveImage).mockResolvedValue(name);
+    await openAndDraw();
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(screen.getByLabelText(`${name}, 2 by 1 pixels`)).toBeTruthy());
+    const savedDocument = vi.mocked(bridge.saveImage).mock.calls[0][1];
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await waitFor(() => expect(bridge.saveImage).toHaveBeenCalledTimes(2));
+    expect(bridge.saveImage).toHaveBeenLastCalledWith(image(name), savedDocument, false, false);
+  });
   it('cancels a released pointer while Rust is still allocating a gesture ID', async () => {
     let allocated!: (id: number) => void;
     vi.mocked(bridge.beginDrag).mockReturnValue(new Promise(resolve => { allocated = resolve; }));
