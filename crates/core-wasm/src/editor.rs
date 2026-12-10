@@ -35,6 +35,9 @@ enum Request {
         canvas: Size,
     },
     PageDocuments,
+    PagePaint {
+        page: u16,
+    },
     /// Session-only background identity, tracked by the ordinary undo history.
     SetBackgroundRevision {
         revision: u32,
@@ -196,6 +199,20 @@ impl Editor {
                     return Err("The page canvas changed".into());
                 }
                 self.restore(Some(self.document.clone()))
+            }
+            Request::PagePaint { page } => {
+                let document = if self.page == Some(page) {
+                    Some(&self.document)
+                } else {
+                    self.pages.get(&page).map(|state| &state.document)
+                };
+                let mut output = Vec::new();
+                if let Some(document) = document {
+                    for element in &document.elements {
+                        output.push(json!({"id":element.id,"shape":element.shape,"paths":paths(&element.shape)?}));
+                    }
+                }
+                Ok(Value::Array(output))
             }
             Request::PageDocuments => {
                 let mut documents = serde_json::Map::new();

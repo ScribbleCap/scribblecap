@@ -111,6 +111,7 @@
   let canRedo = $state(false);
   // Unsaved work: any change since the last load or Save (see lib/dirty.ts).
   let tracker = createDirtyTracker();
+  let pdfRevision = $state(0);
   const pdfTrackers = new SvelteMap<number, ReturnType<typeof createDirtyTracker>>();
   let dirty = $state(false);
   let prompt = $state.raw<((choice: 'save' | 'discard' | 'cancel') => void) | null>(null);
@@ -224,6 +225,11 @@
   function openImage() {
     if (bridge.desktop) void replaceWith(bridge.openImage);
     else void confirmReplace().then(ok => { if (ok && alive) fileInput.click(); });
+  }
+  function drawPdfAnnotations(page: number, context: CanvasRenderingContext2D, scale: number) {
+    context.save(); context.scale(scale, scale);
+    for (const item of core?.pagePaint(page) ?? []) for (const path of item.paths) paint(context, path);
+    context.restore();
   }
   async function changePdfPage(page: number) {
     const info = image?.pdf;
@@ -358,7 +364,7 @@
     try {
       const result = core.commit();
       ({ canUndo, canRedo } = result);
-      if (result.changed) { tracker.step(); syncDirty(); updateClipping(); }
+      if (result.changed) { tracker.step(); syncDirty(); updateClipping(); pdfRevision++; }
     } catch (cause) { report(cause); }
   }
   async function travel(direction: 'undo' | 'redo') {
@@ -384,7 +390,7 @@
       if (backgroundChanged) { view = fitViewport(next, area); fitted = true; }
       ({ canUndo, canRedo } = restored); items = nextItems; updateClipping();
       if (direction === 'undo') tracker.undo(); else tracker.redo();
-      syncDirty();
+      syncDirty(); pdfRevision++;
       outputStatus = direction === 'undo' && backgroundChanged
         ? 'Undo restored earlier background pixels. Save/export/copy include them; redo the privacy edit before sharing the cleaned version.'
         : `${direction === 'undo' ? 'Undid' : 'Redid'} edit. ${items.length} annotations`;
@@ -884,7 +890,7 @@
   {#if error}<div class="error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label="Dismiss error">×</button></div>{/if}
   {#if image?.pdf}<p class="privacy-notice">PDF annotations stay in this session. Export flat saves the current page as PNG.</p>{/if}
   <div class="workspace">
-    {#if image?.pdf}<PdfPages info={image.pdf} {busy} select={changePdfPage} />{/if}
+    {#if image?.pdf}<PdfPages info={image.pdf} {busy} select={changePdfPage} revision={pdfRevision} draw={drawPdfAnnotations} />{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (The viewport is focusable for keyboard editing and panning; toolbar buttons provide zoom.) -->
     <div class="viewport" bind:this={stage} role="region" aria-label="Image viewport" aria-describedby="viewport-help annotation-help" tabindex="0" style:cursor={image ? cursor : undefined} onwheel={onWheel} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onlostpointercapture={up} onpointerleave={() => hovering = false} ondblclick={onDoubleClick}>
       {#if image}<canvas bind:this={canvas} aria-label={`${image.name}, ${image.width} by ${image.height} pixels`}></canvas>
