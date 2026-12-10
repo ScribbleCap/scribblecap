@@ -11,6 +11,12 @@ suffix create a prerelease draft. The workflow creates one draft, then builds:
 | Windows | x86_64 | `.msi` |
 | Linux | x86_64 (Ubuntu 22.04 build environment) | `.AppImage`, `.deb` |
 
+The pinned vcpkg core port has a mandatory libde265 dependency. A release-only
+overlay removes that dependency, disables its decoder and plugin options, and
+preserves the pinned upstream patches. Development and normal CI keep their
+existing codec setup. Unexpected port-layout changes fail for review. The release
+checks both its dependency plan and installed files for HEVC codecs.
+
 Each job first builds libheif with its AVIF codec (no HEVC) as shared libraries
 and bundles them ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
 The UI builds before Rust through Tauri's `beforeBuildCommand`. Packaging uses

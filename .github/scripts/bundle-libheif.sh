@@ -63,12 +63,29 @@ else
   vcpkg_exe="$vcpkg/vcpkg"
 fi
 
-# Classic mode, run outside the repository so no manifest is picked up.
+# The pinned upstream core port always depends on libde265. Derive a release-only
+# overlay that removes it and explicitly disables the decoder; development/CI
+# still use the normal port. Keep the upstream source and patch files unchanged.
+overlays="$work/ports"
+rm -rf "$overlays"
+mkdir -p "$overlays"
+python3 "$repo/.github/scripts/make-libheif-overlay.py" "$vcpkg/ports/libheif" "$overlays/libheif"
+
+# Classic mode, run outside the repository so no manifest is picked up. Refuse a
+# HEVC install plan before spending time compiling it, as well as checking outputs.
 (
   cd "$work"
-  "$vcpkg_exe" install --disable-metrics \
-    --overlay-triplets="$repo/.github/vcpkg-triplets" \
-    --triplet="$triplet" "libheif[core,aom]"
+  install_args=(install --disable-metrics
+    --overlay-triplets="$repo/.github/vcpkg-triplets"
+    --overlay-ports="$overlays"
+    --triplet="$triplet" "libheif[core,aom]")
+  "$vcpkg_exe" "${install_args[@]}" --dry-run > "$work/install-plan.txt"
+  cat "$work/install-plan.txt"
+  if grep -Eiq '(^|[[:space:]])(libde265|x265|kvazaar)(\[|:)' "$work/install-plan.txt"; then
+    echo "HEVC codec found in the release dependency plan" >&2
+    exit 1
+  fi
+  "$vcpkg_exe" "${install_args[@]}"
 )
 installed="$vcpkg/installed/$triplet"
 
