@@ -111,17 +111,29 @@ itself stays MIT/Apache; only the binaries carry the obligation.
 Local development needs the same packages. On Linux, include the plugin packages:
 `libheif-dev` alone opens nothing.
 
-**Known gap: release packaging.** Installers do not yet bundle libheif:
+**Release packaging.** Installers ship libheif, libde265 and aom as shared
+libraries, so users can replace the LGPL ones. `release.yml` runs
+`.github/scripts/bundle-libheif.sh`, which builds them with vcpkg (pinned release
+tag and commit, overlay triplets in `.github/vcpkg-triplets/`) using only
+`libheif[core,libde265,aom]`; it fails the release if anything named x265 appears.
+The build is the same on every OS, so Linux packages no longer depend on the
+distribution's libheif (Ubuntu 22.04 has only 1.12).
 
-- `release.yml` builds the Linux packages on Ubuntu 22.04, whose libheif is 1.12,
-  older than the 1.17 minimum.
-- The macOS DMG would link Homebrew dylibs, including x265.
-- The Windows build links LGPL code statically.
+| OS | Where the libraries go | How the app finds them |
+|---|---|---|
+| Linux | `/usr/lib/scribblecap/` in the `.deb` and the AppImage, each under its SONAME | executable rpath `$ORIGIN/../lib/scribblecap`; the libraries' rpath `$ORIGIN` |
+| macOS | `ScribbleCap.app/Contents/Frameworks/` (Tauri `macOS.frameworks`), ad-hoc signed | install names `@rpath/…`, executable rpath `@executable_path/../Frameworks` |
+| Windows | DLLs beside `ScribbleCap.exe` (Tauri resources) | Windows DLL search order; linked through the `vcpkg` crate with `VCPKGRS_DYNAMIC=1` |
 
-Releases need a libheif built with exactly the codecs in the table above, as shared
-libraries inside each bundle (`Frameworks/`, next to the `.exe`, AppImage/deb
-dependencies). Until that is done, the release workflow will fail at the `libheif-sys`
-build step. CI (build and tests on all three OSes) is not affected.
+The script writes a Tauri config overlay listing the staged files and passes it to
+`tauri build --config`, so development builds and CI are unchanged. The rpath flags
+are target-specific (`CARGO_TARGET_<triple>_RUSTFLAGS`) and do not reach the UI's
+WebAssembly build. The macOS libraries target macOS 14, as the app does.
+
+Not verified until the first tag is pushed: the workflow only runs on `v*` tags.
+Check each installer with the steps in [releases.md](releases.md) and also open a
+HEIC and an AVIF file. Shipping libde265 still needs the maintainer's confirmation
+(patents, above).
 
 ## Verification
 

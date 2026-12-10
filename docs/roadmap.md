@@ -207,8 +207,8 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
 - [x] **M6-1 HEIF/AVIF read/write** (was M1-6), including embedding the editable
   document in a `uuid` box. Uses libheif on all three OSes. HEIC/HEIF is
   read-only (no GPL-free, patent-free HEVC encoder); AVIF is read and written. Done when:
-  open + save works on all three OSes or the gap is documented. Gap: installers do
-  not bundle libheif yet ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
+  open + save works on all three OSes or the gap is documented. Installers bundle
+  libheif, libde265 and aom as shared libraries ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
 - [x] **M6-2 SVG as background** (was M1-7, resvg). Done when: SVG opens at chosen DPI,
   annotates, exports PNG. See [svg.md](svg.md).
 
