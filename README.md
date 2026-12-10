@@ -17,7 +17,7 @@ and PDFs on Linux, Windows and macOS.
   highlighter, stamps, step numbers, pixelate and redact.
 - **Share** by copying, dragging out or saving. Saved files stay ordinary images that
   open anywhere, and they reopen in ScribbleCap still editable.
-- **Opens** PNG, JPEG, WebP, TIFF, BMP and GIF.
+- **Opens** PNG, JPEG, WebP, TIFF, BMP and GIF; read-only PDF page previews and thumbnails.
 - **Coming after the first release:** HEIF/HEIC, AVIF, SVG, and PDF markup with standard
   annotations that show up in Acrobat, Preview and browsers.
 - **Scriptable**: a command-line mode for scripts, CI and AI agents.
@@ -80,7 +80,9 @@ pnpm --dir ui tauri dev
 ```
 
 The first run downloads the pinned Rust toolchain and builds the WebAssembly core,
-so it takes a few minutes.
+so it takes a few minutes. For PDF previews, also run
+`python3 scripts/setup-pdfium.py` (Python 3) before starting the app. This installs
+the checksum-pinned PDFium runtime and its licence notices; see [PDF support](docs/pdf.md).
 
 ### Capturing on macOS
 
@@ -100,7 +102,7 @@ than ScribbleCap.
 
 **Works today:** open, paste or drop an image; annotate; undo; copy, save and export;
 drag out; crop, resize and rotate; capture (macOS, Windows, X11; Wayland in progress).
-**Not yet:** PDFs, installers, signed builds. Please report problems as
+**Not yet:** PDF annotation/saving, installers, signed builds. Please report problems as
 [issues](https://github.com/ScribbleCap/scribblecap/issues).
 
 ## Why

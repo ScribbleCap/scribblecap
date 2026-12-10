@@ -31,6 +31,8 @@ that has since been replaced. Failed opens retain the previous document. Limits:
 - Run the actual renderer checks with
   `SCRIBBLECAP_PDFIUM_PATH=/absolute/path/to/library cargo test -p scribblecap-pdf -- --ignored`.
   CI installs and exercises the pinned runtime on macOS, Windows and Linux.
+- Render the original fixture for visual checks with
+  `SCRIBBLECAP_PDFIUM_PATH=/absolute/path/to/library cargo run -p scribblecap-pdf --example pdf_preview`.
 - The two-page test fixture is original code-generated vector artwork (solid red
   portrait page, solid blue landscape page), with no external artwork or fonts.
 - [ ] Desktop: open a multi-page PDF; verify portrait/landscape sizes, transparency,
