@@ -89,16 +89,18 @@ left of the window controls ( – ▢ ✕ ). Linux follows the theme's button la
   numeric Privacy controls); then share (copy, save).
 - **Bottom: status bar** at readable size (12–13px, not 10px): file name and
   dimensions on the left, the drag-out tab in the centre, Fit and zoom on the right.
-- **Narrow windows:** the window is at least 800 × 560 px. Below 960 px the shape
-  tools (line, rectangle, rounded rectangle, ellipse) collapse into one Shapes button
-  with a menu, so the title bar never wraps. Below 720 px (reached only with large
+- **Narrow windows** _(provisional: the maintainer decides after trying it)_: the
+  window is at least 800 × 560 px. Below 960 px the shape tools (line, rectangle,
+  rounded rectangle, ellipse) collapse into one Shapes button with a menu, so the
+  title bar never wraps. Below 720 px (reached only with large
   text zoom) a Tool select replaces the icon row.
 
 ### The distinctive element: drag-out
 
 Dragging the finished image straight into a chat or email is the core of the
-product. Make that one control distinctive: a tab in the centre of the status bar
-with a live thumbnail of the annotated image, which you drag out of the window.
+product. Make that one control distinctive: a tab with a live thumbnail of the
+annotated image, which you drag out of the window. _Placement is provisional:_
+centre of the status bar for now; the maintainer decides after trying it.
 Everything else stays quiet and native.
 
 ### Rejected alternatives
