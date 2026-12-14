@@ -2819,6 +2819,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-image-io"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32b0446e98cf4a784cc7a0177715ff317eeaa8463841c616cfc78aa4f953c4ea"
+dependencies = [
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+]
+
+[[package]]
 name = "objc2-io-surface"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3697,8 +3707,12 @@ dependencies = [
  "crc32fast",
  "image",
  "libheif-rs",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-image-io",
  "resvg",
  "scribblecap-core",
+ "windows 0.62.2",
 ]
 
 [[package]]

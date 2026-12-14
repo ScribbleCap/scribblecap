@@ -8,6 +8,7 @@
 //! [`decode_svg`] rasterises an SVG once, at a chosen DPI, into a background.
 
 mod editable;
+mod heic_os;
 mod heif;
 mod raster;
 mod svg;

@@ -94,9 +94,26 @@ returns `RasterError::ReadOnlyFormat` for HEIC/HEIF, and the app offers AVIF for
 small files with transparency. HEVC decoding has the same patent background (pools such
 as Access Advance and Via LA, plus independent holders, into the 2030s), so
 installers do not ship any HEVC decoder. The maintainer chose to read HEIC through
-each operating system's own decoder instead (roadmap M6-8). Until that lands,
-release builds open AVIF but report a codec error for HEIC; development and CI
-builds still read HEIC through libde265.
+each operating system's own decoder instead (roadmap M6-8), so the patent
+licensing stays with the OS vendor.
+
+**HEIC through the OS.** `heif.rs` uses libheif for HEIC only when libheif has an
+HEVC decoder (development and CI builds, which install libde265). Otherwise
+`heic_os.rs` decodes it:
+
+| OS | Decoder | When it is missing |
+|---|---|---|
+| macOS | ImageIO (built in since macOS 10.13) | — |
+| Windows | WIC with Microsoft's *HEIF Image Extensions* and *HEVC Video Extensions* (Microsoft Store; often preinstalled by PC makers) | Error naming both extensions |
+| Linux | The bundled libheif loads an installed HEVC plugin from the distribution's plugin folder (for example `libheif-plugin-libde265`) | Error naming the plugin package |
+
+Both OS decoders report HEIF's `irot`/`imir` as an EXIF-style orientation, which
+is applied to the pixels; the result is RGBA8 as from libheif. Loading Linux
+plugins depends on the bundled libheif's plugin support and plugin API version,
+so check it in the prerelease. Tests in `heic_os.rs` compare the OS decoders with
+libheif: on macOS with a HEIC that ImageIO itself encodes (the checked-in
+fixture is lossless 4:4:4, an HEVC profile Apple's decoder may not support); on Windows
+they accept the missing-extension error, since hosted runners lack it.
 
 **LGPL.** libheif (and libde265, where used) are LGPL-3.0. The app must let users replace them:
 link them dynamically, or ship object files that permit relinking. The source code
