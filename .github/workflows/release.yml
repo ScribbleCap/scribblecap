@@ -84,7 +84,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file patchelf \
-            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
       - uses: actions/setup-node@v7
         with:
           node-version-file: ui/.node-version
@@ -110,6 +110,24 @@ jobs:
       - name: Install checksum-pinned PDFium runtime
         run: python3 scripts/setup-pdfium.py
 
+      # libheif and aom (AVIF only, no HEVC) as shared libraries inside the installer
+      # (LGPL; see docs/raster-formats.md). vcpkg's binary cache saves the
+      # codec builds between releases.
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: vcpkg-libheif-release-${{ matrix.target }}-${{ hashFiles('.github/scripts/bundle-libheif.sh', '.github/vcpkg-triplets/*') }}
+      - name: Install pkg-config
+        if: runner.os == 'macOS'
+        run: brew install pkg-config
+      - name: Build and stage libheif
+        env:
+          VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg-binary-cache
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          .github/scripts/bundle-libheif.sh '${{ matrix.target }}'
+
       - name: Build installers and upload to draft release
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
@@ -124,4 +142,4 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseDraft: true
           # tauri build has no --locked option; cargo arguments go after `--`.
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config ${{ env.SCRIBBLECAP_LIBHEIF_CONFIG }} -- --locked

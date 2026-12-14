@@ -11,8 +11,19 @@ suffix create a prerelease draft. The workflow creates one draft, then builds:
 | Windows | x86_64 | `.msi` |
 | Linux | x86_64 (Ubuntu 22.04 build environment) | `.AppImage`, `.deb` |
 
+The pinned vcpkg core port has a mandatory libde265 dependency. A release-only
+overlay removes that dependency, disables its decoder and plugin options, and
+preserves the pinned upstream patches. Development and normal CI keep their
+existing codec setup. Unexpected port-layout changes fail for review. The release
+checks both its dependency plan and installed files for HEVC codecs.
+
+Each job first builds libheif with its AVIF codec (no HEVC) as shared libraries
+and bundles them ([raster-formats.md](raster-formats.md#heif-and-avif-through-libheif)).
 The UI builds before Rust through Tauri's `beforeBuildCommand`. Packaging uses
 the repository's pinned Rust, Node, pnpm and Tauri CLI, with locked dependencies.
+CI checks that the pinned vcpkg release tag resolves to the configured commit,
+including peeling annotated tags. This catches an invalid dependency pin before
+a release is tagged; it does not replace building and inspecting installers.
 Only the release jobs have permission to write releases. No signing secrets are
 required. Re-running a failed job reuses the draft; the workflow refuses to
 modify an already published release. A partial build remains a draft.
@@ -21,7 +32,8 @@ modify an already published release. A partial build remains a draft.
 
 1. Confirm CI is green for the tagged commit and all four packaging jobs passed.
 2. Download every installer from the draft, install on each supported OS and
-   architecture, and check open, annotate, copy, save and reopen. Check Linux
+   architecture, and check open, annotate, copy, save and reopen. Open an AVIF file
+   and export AVIF. Check Linux
    AppImage and Debian installation separately. Record the tested OS versions.
 3. Check that the draft contains both macOS architectures, the Windows MSI,
    AppImage and Debian package. Include known limitations in release notes.

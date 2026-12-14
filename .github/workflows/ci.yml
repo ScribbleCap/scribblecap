@@ -120,9 +120,9 @@ jobs:
           node --test .github/scripts/tauri-versions.test.mjs
           node ui/scripts/check-tauri-versions.mjs
 
-      - name: Test change detection
+      - name: Test CI helper scripts
         if: needs.changes.outputs.code == 'true' && runner.os == 'Linux'
-        run: node --test .github/scripts/change-scope.test.cjs .github/scripts/message-lint.test.cjs
+        run: node --test .github/scripts/*.test.cjs
 
       - name: Lint UI
         if: needs.changes.outputs.code == 'true'

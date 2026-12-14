@@ -81,7 +81,7 @@ code uses only the 1.17 API, and `heif.rs` keeps all libheif calls in one module
 | Codec | Used for | Licence | Shipped |
 |---|---|---|---|
 | libheif | Container, colour conversion | LGPL-3.0 (library), MIT (examples) | Yes |
-| libde265 | HEVC decoding (read HEIC) | LGPL-3.0 | Yes |
+| libde265 | HEVC decoding (read HEIC) | LGPL-3.0 | Development and CI only; **not in installers** (patents) |
 | aom | AV1 decoding and encoding (AVIF) | BSD-2-Clause + AOM patent licence | Yes |
 | dav1d | AV1 decoding | BSD-2-Clause | Optional; Linux/macOS may have it |
 | x265 | HEVC encoding | **GPL-2.0+** | **No.** Not compatible with an MIT/Apache app |
@@ -91,12 +91,14 @@ code uses only the 1.17 API, and `heif.rs` keeps all libheif calls in one module
 which the project licence (MIT OR Apache-2.0) cannot ship, or permissive but
 patent-encumbered (kvazaar), with no royalty-free licence like AV1's. `encode`
 returns `RasterError::ReadOnlyFormat` for HEIC/HEIF, and the app offers AVIF for
-small files with transparency. HEVC decoding has the same patent background. Many
-desktop apps ship libde265 for reading; this change does the same, and the
-maintainer should confirm that before the first release with it. Distributors in strict jurisdictions can build libheif without libde265;
-HEIC then fails to open with a codec error, and nothing else changes.
+small files with transparency. HEVC decoding has the same patent background (pools such
+as Access Advance and Via LA, plus independent holders, into the 2030s), so
+installers do not ship any HEVC decoder. The maintainer chose to read HEIC through
+each operating system's own decoder instead (roadmap M6-8). Until that lands,
+release builds open AVIF but report a codec error for HEIC; development and CI
+builds still read HEIC through libde265.
 
-**LGPL.** libheif and libde265 are LGPL-3.0. The app must let users replace them:
+**LGPL.** libheif (and libde265, where used) are LGPL-3.0. The app must let users replace them:
 link them dynamically, or ship object files that permit relinking. The source code
 itself stays MIT/Apache; only the binaries carry the obligation.
 
@@ -111,17 +113,28 @@ itself stays MIT/Apache; only the binaries carry the obligation.
 Local development needs the same packages. On Linux, include the plugin packages:
 `libheif-dev` alone opens nothing.
 
-**Known gap: release packaging.** Installers do not yet bundle libheif:
+**Release packaging.** Installers ship libheif and aom as shared libraries, so
+users can replace the LGPL libheif. No HEVC code ships. `release.yml` runs
+`.github/scripts/bundle-libheif.sh`, which builds them with vcpkg (pinned release
+tag and commit, overlay triplets in `.github/vcpkg-triplets/`) using only
+`libheif[core,aom]`; it fails the release if x265, libde265 or kvazaar appears.
+The build is the same on every OS, so Linux packages no longer depend on the
+distribution's libheif (Ubuntu 22.04 has only 1.12).
 
-- `release.yml` builds the Linux packages on Ubuntu 22.04, whose libheif is 1.12,
-  older than the 1.17 minimum.
-- The macOS DMG would link Homebrew dylibs, including x265.
-- The Windows build links LGPL code statically.
+| OS | Where the libraries go | How the app finds them |
+|---|---|---|
+| Linux | `/usr/lib/scribblecap/` in the `.deb` and the AppImage, each under its SONAME | executable rpath `$ORIGIN/../lib/scribblecap`; the libraries' rpath `$ORIGIN` |
+| macOS | `ScribbleCap.app/Contents/Frameworks/` (Tauri `macOS.frameworks`), ad-hoc signed | install names `@rpath/…`, executable rpath `@executable_path/../Frameworks` |
+| Windows | DLLs beside `ScribbleCap.exe` (Tauri resources) | Windows DLL search order; linked through the `vcpkg` crate with `VCPKGRS_DYNAMIC=1` |
 
-Releases need a libheif built with exactly the codecs in the table above, as shared
-libraries inside each bundle (`Frameworks/`, next to the `.exe`, AppImage/deb
-dependencies). Until that is done, the release workflow will fail at the `libheif-sys`
-build step. CI (build and tests on all three OSes) is not affected.
+The script writes a Tauri config overlay listing the staged files and passes it to
+`tauri build --config`, so development builds and CI are unchanged. The rpath flags
+are target-specific (`CARGO_TARGET_<triple>_RUSTFLAGS`) and do not reach the UI's
+WebAssembly build. The macOS libraries target macOS 14, as the app does.
+
+Not verified until the first tag is pushed: the workflow only runs on `v*` tags.
+Check each installer with the steps in [releases.md](releases.md) and also open a
+AVIF file and export AVIF.
 
 ## Verification
 
