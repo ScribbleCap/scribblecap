@@ -348,7 +348,7 @@ HiDPI: the canvas backing store is sized by `devicePixelRatio`. The ratio is now
 re-read when the window moves to a display with another scale factor, not only when
 the window is resized.
 
-Native checks still to record on each OS:
+Native checks, pending on macOS, Windows and Linux:
 
 - Theme: Light and Dark each change the title bar and the page together and survive a
   restart; Match system follows the OS setting live.
