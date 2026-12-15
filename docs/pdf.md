@@ -86,3 +86,21 @@ operations are reserved for their own milestones.
 - [ ] Navigate away from a dirty page, then Open/Paste/capture or Quit. Verify the
   unsaved-work prompt still appears; cancelling preserves every page's edits.
 - [ ] Replace the PDF with an image or another PDF; old page state must not return.
+
+### Pending edits and discarding a PDF session
+
+Text and pending keyboard nudges are committed before changing pages, exporting,
+or asking to replace the document. Navigation controls are disabled during a
+pointer gesture. Copy/export continue to render the current page through the
+existing output path; exporting does not mark all PDF pages saved.
+
+PDF Save remains M6-5. A dirty PDF's discard prompt offers Cancel and Discard,
+explains that annotations on all pages will be lost, and does not offer the
+unavailable Save action. Cancel is focused by default. The session-only note and
+viewport keyboard help explain the limits. Privacy tools remain disabled until
+real PDF content redaction is available in M6-6.
+
+Manual checks pending: navigate while typing/nudging or dragging; copy/export
+unfinished text; cancel Open/Paste/capture/Quit from a different dirty page;
+check the PDF toolbar with Stamp selected and More open at 800 × 560 and 1100 px.
+The merged page-session protocol and annotated sidebar thumbnails are unchanged.
