@@ -29,6 +29,8 @@ export interface Restored extends HistoryState { canvas: { width: number; height
 export interface ClipReport { hidden: string[]; partial: string[]; attachedLabels: string[]; visibleLabels: string[] }
 export interface CanvasState extends Restored { report: ClipReport; wouldChange: boolean; changed: boolean }
 export interface Core {
+  pdfPage(page: number, width: number, height: number): Restored;
+  pdfHasAnnotations(): boolean;
   previewCanvas(transform: CanvasTransform): CanvasState;
   applyCanvas(transform: CanvasTransform, revision: number): CanvasState;
   clipping(): ClipReport;
@@ -79,6 +81,8 @@ export async function createCore(bytes: BufferSource): Promise<Core> {
   }
 
   return {
+    pdfPage: (page, width, height) => restore(call({ op: 'pdfPage', page, canvas: [width, height] }) as Restored),
+    pdfHasAnnotations: () => call({ op: 'pdfHasAnnotations' }) as boolean,
     previewCanvas: transform => restore(call({ op: 'canvasTransform', transform, revision: null }) as CanvasState) as CanvasState,
     applyCanvas: (transform, revision) => restore(call({ op: 'canvasTransform', transform, revision }) as CanvasState) as CanvasState,
     clipping: () => call({ op: 'clipReport' }) as ClipReport,

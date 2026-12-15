@@ -105,3 +105,15 @@ switching, drawing, ignoring a click, selecting, moving, resizing, nudging, dele
 Space-panning, and undo/redo of each edit. `cargo test -p scribblecap-core-wasm` covers the protocol
 natively. Manual check: run `pnpm --dir ui tauri dev`, open an image and draw each
 shape.
+
+## PDF page sessions (M6-4)
+
+After `reset`, `{"op":"pdfPage","page":0,"canvas":[w,h]}` activates a page and
+returns the same complete state as undo/redo. Subsequent switches retain each
+visited page's vector document, history and ID counter; they never retain page
+bitmap bytes. A changed size for an already visited page is rejected. `reset`
+clears the page bank when the document is replaced, including PDFs with the same
+page indices. `{"op":"pdfHasAnnotations"}` reports annotations on any page for
+the unsaved-work prompt. The `document` operation still describes only the active
+page, allowing all raster outputs to reuse their existing renderer. See
+[pdf.md](pdf.md#annotate-pages-m6-4) for session-only persistence and privacy limits.

@@ -7,9 +7,19 @@ use scribblecap_core::geometry::{PaintStyle, shape_paths, text_bounds};
 use scribblecap_core::{Document, Element, ElementId, History, Shape, Size};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 /// One open document, its undo history and the id counter for new elements.
 pub struct Editor {
+    document: Document,
+    history: History,
+    next_id: u64,
+    pdf_pages: BTreeMap<u16, PageState>,
+    pdf_page: Option<u16>,
+}
+
+/// Vector documents only: page bitmaps remain lazy native previews.
+struct PageState {
     document: Document,
     history: History,
     next_id: u64,
@@ -22,6 +32,12 @@ enum Request {
     Reset {
         canvas: Size,
     },
+    /// Activate a PDF page, retaining vector state and undo for previously visited pages.
+    PdfPage {
+        page: u16,
+        canvas: Size,
+    },
+    PdfHasAnnotations,
     /// Session-only background identity, tracked by the ordinary undo history.
     SetBackgroundRevision {
         revision: u32,
@@ -86,6 +102,8 @@ impl Default for Editor {
             history: History::new(document.clone()),
             document,
             next_id: 1,
+            pdf_pages: BTreeMap::new(),
+            pdf_page: None,
         }
     }
 }
@@ -105,6 +123,45 @@ impl Editor {
 
     fn apply(&mut self, request: Request) -> Result<Value, String> {
         match request {
+            Request::PdfHasAnnotations => Ok(json!(
+                self.pdf_page.is_some()
+                    && (!self.document.elements.is_empty()
+                        || self
+                            .pdf_pages
+                            .values()
+                            .any(|state| !state.document.elements.is_empty()))
+            )),
+            Request::PdfPage { page, canvas } => {
+                let document = Document::new(canvas);
+                document.validate().map_err(|e| e.to_string())?;
+                if page >= 10_000 {
+                    return Err("The PDF page does not exist.".into());
+                }
+                let existing = if self.pdf_page == Some(page) {
+                    Some(&self.document)
+                } else {
+                    self.pdf_pages.get(&page).map(|state| &state.document)
+                };
+                if existing.is_some_and(|document| document.canvas != canvas) {
+                    return Err("The PDF page dimensions changed. Reopen the PDF.".into());
+                }
+                if self.pdf_page != Some(page) {
+                    let next = self.pdf_pages.remove(&page).unwrap_or_else(|| PageState {
+                        history: History::new(document.clone()),
+                        document,
+                        next_id: 1,
+                    });
+                    let previous = PageState {
+                        document: std::mem::replace(&mut self.document, next.document),
+                        history: std::mem::replace(&mut self.history, next.history),
+                        next_id: std::mem::replace(&mut self.next_id, next.next_id),
+                    };
+                    if let Some(previous_page) = self.pdf_page.replace(page) {
+                        self.pdf_pages.insert(previous_page, previous);
+                    }
+                }
+                self.restore(Some(self.document.clone()))
+            }
             Request::ClipReport => serde_json::to_value(
                 scribblecap_core::canvas_document::clip_report(&self.document)
                     .map_err(|e| e.to_string())?,
@@ -180,6 +237,8 @@ impl Editor {
                 self.history = History::new(document.clone());
                 self.document = document;
                 self.next_id = 1;
+                self.pdf_pages.clear();
+                self.pdf_page = None;
                 Ok(Value::Null)
             }
             Request::Add { shape } => {
@@ -348,6 +407,90 @@ mod tests {
 
     fn arrow() -> Value {
         json!({ "kind": "arrow", "start": [10, 10], "end": [120, 80], "color": "#e5194a", "width": 8 })
+    }
+
+    #[test]
+    fn pdf_pages_keep_independent_annotations_history_sizes_and_ids() {
+        let mut editor = Editor::default();
+        ok(&mut editor, json!({"op":"reset","canvas":[200,300]}));
+        ok(
+            &mut editor,
+            json!({"op":"pdfPage","page":0,"canvas":[200,300]}),
+        );
+        let first = ok(&mut editor, json!({"op":"add","shape":arrow()}));
+        ok(&mut editor, json!({"op":"commit"}));
+        let blank = ok(
+            &mut editor,
+            json!({"op":"pdfPage","page":1,"canvas":[300,200]}),
+        );
+        assert_eq!(blank["elements"], json!([]));
+        assert_eq!(blank["canUndo"], false);
+        assert_eq!(ok(&mut editor, json!({"op":"pdfHasAnnotations"})), true);
+        ok(&mut editor, json!({"op":"add","shape":arrow()}));
+        ok(&mut editor, json!({"op":"commit"}));
+        ok(&mut editor, json!({"op":"undo"}));
+        let restored = ok(
+            &mut editor,
+            json!({"op":"pdfPage","page":0,"canvas":[200,300]}),
+        );
+        assert_eq!(restored["elements"][0]["id"], first["id"]);
+        assert_eq!(restored["canvas"], json!({"width":200.,"height":300.}));
+        assert_eq!(restored["canUndo"], true);
+        assert_eq!(restored["canRedo"], false);
+        let second = ok(&mut editor, json!({"op":"add","shape":arrow()}));
+        assert_ne!(first["id"], second["id"]);
+        ok(&mut editor, json!({"op":"commit"}));
+        ok(&mut editor, json!({"op":"undo"}));
+        ok(&mut editor, json!({"op":"undo"}));
+        assert_eq!(ok(&mut editor, json!({"op":"pdfHasAnnotations"})), false);
+        let page = ok(
+            &mut editor,
+            json!({"op":"pdfPage","page":1,"canvas":[300,200]}),
+        );
+        assert_eq!(page["canRedo"], true);
+        assert_eq!(
+            ok(&mut editor, json!({"op":"redo"}))["elements"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        ok(&mut editor, json!({"op":"reset","canvas":[20,10]}));
+        assert_eq!(ok(&mut editor, json!({"op":"pdfHasAnnotations"})), false);
+        let page = ok(
+            &mut editor,
+            json!({"op":"pdfPage","page":0,"canvas":[20,10]}),
+        );
+        assert_eq!(page["elements"], json!([]));
+        assert_eq!(page["canRedo"], false);
+    }
+
+    #[test]
+    fn invalid_pdf_page_switch_leaves_the_current_page_and_history_unchanged() {
+        let mut editor = Editor::default();
+        ok(
+            &mut editor,
+            json!({"op":"pdfPage","page":0,"canvas":[200,300]}),
+        );
+        ok(&mut editor, json!({"op":"add","shape":arrow()}));
+        ok(&mut editor, json!({"op":"commit"}));
+        for request in [
+            json!({"op":"pdfPage","page":1,"canvas":[0,200]}),
+            json!({"op":"pdfPage","page":0,"canvas":[100,100]}),
+            json!({"op":"pdfPage","page":10000,"canvas":[200,300]}),
+        ] {
+            let response: Value =
+                serde_json::from_str(&editor.handle(&request.to_string())).unwrap();
+            assert!(response.get("error").is_some());
+        }
+        assert_eq!(ok(&mut editor, json!({"op":"undo"}))["elements"], json!([]));
+        assert_eq!(
+            ok(&mut editor, json!({"op":"redo"}))["elements"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[test]

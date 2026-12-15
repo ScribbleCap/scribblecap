@@ -363,4 +363,7 @@ The main editor can open or drop PDFs and navigate lazy page previews and
 thumbnails; see [pdf.md](pdf.md). PDF viewing uses SCIM version 2 flag 2, distinct
 from editable raster flag 1. This flag prompts a native PDF-session information
 request; subsequent page requests carry the session token. Overlay capabilities
-are unchanged. M6-3 keeps PDF editing and Save disabled.
+are unchanged. M6-4 adds page-local vector editing and undo/redo while Save, raster transforms
+and privacy tools remain disabled. Copy, Share, drag-out and flat export include
+the current page overlays. The discard prompt accounts for every annotated page
+and offers Cancel/Discard until native PDF saving is implemented.
