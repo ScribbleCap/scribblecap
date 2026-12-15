@@ -177,11 +177,12 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   with the warnings documented. Flathub submission as a follow-up.
   Implemented by `.github/workflows/release.yml`; see [releases.md](releases.md).
   The first live tagged build and installer smoke checks remain to be recorded.
-- [x] **M5-2 Settings**, light/dark theme, HiDPI checks. Theme (system, light, dark)
+- [ ] **M5-2 Settings**, light/dark theme, HiDPI checks. Theme (system, light, dark)
   for the window and the page, default export format, default tool colour and size,
   hide-editor-while-capturing, tray/menu-bar icon visibility and reset to defaults;
-  the canvas follows a display scale change without a resize. Native checks on each
-  OS are listed in [app-shell.md](app-shell.md#settings-m5-2).
+  the canvas follows a display scale change without a resize. Implemented and tested;
+  native theme, tray and HiDPI/mixed-DPI checks on each OS remain pending, see
+  [app-shell.md](app-shell.md#settings-m5-2).
 - [ ] **M5-3 Accessibility pass** (keyboard-only, screen-reader labels).
   Keyboard creation/selection/resizing, tool navigation, labels and announcements
   implemented and tested. Native screen-reader and OS menu smoke checks remain;
