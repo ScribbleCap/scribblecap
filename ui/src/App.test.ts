@@ -656,6 +656,43 @@ describe('file output with the real editing core', () => {
     await fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(screen.getByText('1 × 2 px')).toBeTruthy());
   });
+  const operations: [string, Record<string, number>, number, number][] = [
+    ['crop', { Width: 1, Height: 1, 'Crop left': 1, 'Crop top': 0 }, 1, 1],
+    ['resize', { Width: 4, Height: 2 }, 4, 2],
+    ['expand', { Width: 4, Height: 3, 'Image left': 1, 'Image top': 1 }, 4, 3],
+    ['clockwise', {}, 1, 2], ['counterclockwise', {}, 1, 2],
+    ['horizontal', {}, 2, 1], ['vertical', {}, 2, 1],
+  ];
+  it.each(operations)('%s maps annotations in one history step that undo and redo restore exactly', async (operation, fields, w, h) => {
+    await openAndDraw();
+    const copied = async (n: number) => {
+      await fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
+      await waitFor(() => expect(bridge.copyImage).toHaveBeenCalledTimes(n));
+      return vi.mocked(bridge.copyImage).mock.calls[n - 1][1];
+    };
+    const before = await copied(1);
+    const next = { ...image(), width: w, height: h, privacyRevision: 1 };
+    vi.mocked(transformImage).mockResolvedValue(next);
+    await fireEvent.change(screen.getByLabelText('Operation'), { target: { value: operation } });
+    for (const [label, value] of Object.entries(fields)) await fireEvent.input(screen.getByLabelText(label), { target: { value: String(value) } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    if (operation === 'crop') await fireEvent.click(await screen.findByRole('button', { name: 'Crop' }));
+    await waitFor(() => expect(screen.getByText(`${w} × ${h} px`)).toBeTruthy());
+    const after = await copied(2);
+    const parsed = JSON.parse(after);
+    expect(parsed.canvas).toEqual({ width: w, height: h });
+    expect(parsed.elements).toHaveLength(1);
+    expect(parsed.elements[0].kind).toBe('arrow');
+    expect(after).not.toBe(before);
+    vi.mocked(bridge.restorePrivacy).mockResolvedValue({ ...image(), privacyRevision: 0 });
+    await fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(screen.getByText('2 × 1 px')).toBeTruthy());
+    expect(await copied(3)).toBe(before);
+    vi.mocked(bridge.restorePrivacy).mockResolvedValue(next);
+    await fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(screen.getByText(`${w} × ${h} px`)).toBeTruthy());
+    expect(await copied(4)).toBe(after);
+  });
   it('keeps the document and undo history intact when a native transform fails', async () => {
     await openAndDraw();
     vi.mocked(transformImage).mockRejectedValue(new Error('Background history is full'));

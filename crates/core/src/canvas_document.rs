@@ -1,4 +1,4 @@
-//! Parameter-based canvas transforms (decision 0020). No raster codecs or UI.
+//! Parameter-based canvas transforms (docs/canvas-transforms.md). No raster codecs or UI.
 use crate::{
     Document, ElementId, Point, Rect, Shape, Size,
     canvas::{CanvasError, CanvasOperation, dimensions},
