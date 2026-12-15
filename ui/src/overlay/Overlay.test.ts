@@ -22,13 +22,16 @@ function setup(mode: string, opts: { fail?: string; failWith?: string } = {}) {
   });
   return render(Overlay, { display: 7 });
 }
-// jsdom has no PointerEvent: a MouseEvent with the pointer type name carries the same fields.
-const pointer = (type: string, el: Element, init: MouseEventInit) =>
-  fireEvent(el, Object.assign(new MouseEvent(type, { bubbles: true, ...init }), { pointerId: 4 }));
+// Synthetic pointer events do not establish a trusted active pointer in jsdom.
+const pointer = (type: string, el: Element, init: PointerEventInit) =>
+  fireEvent(el, new PointerEvent(type, { bubbles: true, pointerId: 4, pointerType: 'mouse', isPrimary: true, ...init }));
 const surface = () => screen.findByTestId('overlay');
 const calls = (name: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === name);
 beforeEach(() => {
   vi.mocked(invoke).mockReset();
+  // jsdom 31.2 validates active pointers; unit tests simulate capture and verify
+  // the requested pointer ID explicitly in the capture regression below.
+  vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => {});
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); // jsdom has no canvas
 });
 
