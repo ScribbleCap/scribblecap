@@ -114,7 +114,7 @@ jobs:
       # (LGPL; see docs/raster-formats.md). vcpkg's binary cache saves the
       # codec builds between releases.
       - name: Cache vcpkg binary packages
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/vcpkg-binary-cache
           key: vcpkg-libheif-release-${{ matrix.target }}-${{ hashFiles('.github/scripts/bundle-libheif.sh', '.github/vcpkg-triplets/*') }}

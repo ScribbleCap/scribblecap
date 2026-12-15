@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  let { choose }: { choose: (choice: 'save' | 'discard' | 'cancel') => void } = $props();
+  let { choose, pdf = false }: { pdf?: boolean; choose: (choice: 'save' | 'discard' | 'cancel') => void } = $props();
   import { trapTab } from './focus-trap';
   let first: HTMLButtonElement;
   let dialog: HTMLDivElement;
-  onMount(() => first.focus());
+  onMount(() => (pdf ? first : dialog.querySelector<HTMLButtonElement>('button'))?.focus());
   function onKey(event: KeyboardEvent) {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); choose('cancel'); }
     else trapTab(event, dialog);
@@ -12,12 +12,12 @@
 </script>
 <div class="scrim">
   <div class="prompt" bind:this={dialog} role="alertdialog" aria-modal="true" aria-labelledby="unsaved-title" aria-describedby="unsaved-text" tabindex="-1" onkeydown={onKey}>
-    <h2 id="unsaved-title">Save your changes?</h2>
-    <p id="unsaved-text">This image has unsaved changes. They will be lost if you continue without saving.</p>
+    <h2 id="unsaved-title">{pdf ? 'Discard PDF annotations?' : 'Save your changes?'}</h2>
+    <p id="unsaved-text">{pdf ? 'Annotations on all PDF pages will be lost. Cancel to export annotated pages as images; PDF saving is not available yet.' : 'This image has unsaved changes. They will be lost if you continue without saving.'}</p>
     <div class="row">
-      <button class="primary" bind:this={first} onclick={() => choose('save')}>Save…</button>
+      {#if !pdf}<button class="primary" onclick={() => choose('save')}>Save…</button>{/if}
       <button onclick={() => choose('discard')}>Discard</button>
-      <button onclick={() => choose('cancel')}>Cancel</button>
+      <button bind:this={first} onclick={() => choose('cancel')}>Cancel</button>
     </div>
   </div>
 </div>

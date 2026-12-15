@@ -14,6 +14,14 @@ use windows::{
     core::{HSTRING, Interface, factory},
 };
 
+// Retain the erased storage interface through COM marshaling. Newer bindings
+// deliberately do not promise that IStorageItem is Send + Sync.
+fn storage_items(
+    file: &StorageFile,
+) -> windows::core::Result<windows_collections::IIterable<IStorageItem>> {
+    windows_collections::IIterable::from_marshaled(vec![Some(file.cast()?)])
+}
+
 struct Pending {
     file: Option<ShareFile>,
     sender: Option<Sender<Result<(), String>>>,
@@ -52,7 +60,9 @@ pub(super) fn show(
         let window = app
             .get_webview_window("main")
             .ok_or("The editor window is unavailable.")?;
-        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+        // Tauri may expose an HWND from an older windows-rs generation. Copy
+        // the opaque native handle into this module's binding type.
+        let hwnd = windows::Win32::Foundation::HWND(window.hwnd().map_err(|e| e.to_string())?.0);
         let interop: IDataTransferManagerInterop =
             factory::<DataTransferManager, _>().map_err(|e| e.to_string())?;
         // SAFETY: HWND belongs to the live main editor; this runs on its UI thread.
@@ -102,9 +112,7 @@ pub(super) fn show(
                             package
                                 .Properties()?
                                 .SetTitle(&HSTRING::from("ScribbleCap image"))?;
-                            let item: IStorageItem = file.cast()?;
-                            let items: windows_collections::IIterable<IStorageItem> =
-                                vec![Some(item)].into();
+                            let items = storage_items(&file)?;
                             package.SetStorageItems(&items, true)?;
                             let completed = state.clone();
                             package.ShareCompleted(&TypedEventHandler::new(move |_, _| {
@@ -171,4 +179,51 @@ pub(super) fn cleanup() {
         }
         requests.clear();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn storage_file_survives_marshaled_collection_creation() {
+        // A fresh MTA mirrors the share-data worker, independent of the test runner.
+        std::thread::spawn(|| {
+            // SAFETY: initialize a fresh worker apartment and balance it on drop.
+            unsafe {
+                windows::Win32::System::WinRT::RoInitialize(
+                    windows::Win32::System::WinRT::RO_INIT_MULTITHREADED,
+                )
+                .unwrap();
+            }
+            struct Apartment;
+            impl Drop for Apartment {
+                fn drop(&mut self) {
+                    // SAFETY: balances this worker's successful RoInitialize.
+                    unsafe {
+                        windows::Win32::System::WinRT::RoUninitialize();
+                    }
+                }
+            }
+            let _apartment = Apartment;
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("shared.png");
+            std::fs::write(&path, b"storage item fixture").unwrap();
+            let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))
+                .unwrap()
+                .join()
+                .unwrap();
+            let items = storage_items(&file).unwrap();
+            drop(file);
+            let iterator = items.First().unwrap();
+            assert!(iterator.HasCurrent().unwrap());
+            assert_eq!(
+                iterator.Current().unwrap().Path().unwrap(),
+                HSTRING::from(path.as_os_str())
+            );
+            assert!(!iterator.MoveNext().unwrap());
+        })
+        .join()
+        .unwrap();
+    }
 }
