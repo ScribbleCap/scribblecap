@@ -32,6 +32,9 @@ export interface Core {
   previewCanvas(transform: CanvasTransform): CanvasState;
   applyCanvas(transform: CanvasTransform, revision: number): CanvasState;
   clipping(): ClipReport;
+  selectPage(page: number, width: number, height: number): Restored;
+  pageDocuments(): Record<string, string>;
+  pagePaint(page: number): {id: string; shape: Shape; paths: WirePath[]}[];
   setBackgroundRevision(revision: number): void;
   filterPoints(points: Pt[]): Pt[];
   reset(width: number, height: number): void;
@@ -82,6 +85,9 @@ export async function createCore(bytes: BufferSource): Promise<Core> {
     previewCanvas: transform => restore(call({ op: 'canvasTransform', transform, revision: null }) as CanvasState) as CanvasState,
     applyCanvas: (transform, revision) => restore(call({ op: 'canvasTransform', transform, revision }) as CanvasState) as CanvasState,
     clipping: () => call({ op: 'clipReport' }) as ClipReport,
+    selectPage: (page, width, height) => restore(call({op: 'selectPage', page, canvas: [width, height]}) as Restored),
+    pageDocuments: () => call({op: 'pageDocuments'}) as Record<string, string>,
+    pagePaint: page => restore({elements: call({op: 'pagePaint', page}), canUndo:false, canRedo:false, backgroundRevision:0} as Restored).elements ?? [],
     setBackgroundRevision: revision => { call({ op: 'setBackgroundRevision', revision }); },
     filterPoints: points => call({ op: 'filterPoints', points }) as Pt[],
     reset: (width, height) => { call({ op: 'reset', canvas: [width, height] }); },

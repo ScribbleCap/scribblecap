@@ -333,8 +333,7 @@ pub fn install_tray(app: &AppHandle, available: bool) -> Result<(), String> {
         .and_then(|w| w.theme().ok())
         .is_some_and(|t| t == tauri::Theme::Dark);
     TrayIconBuilder::with_id("scribblecap-tray")
-        .icon(tray_image(dark))
-        .icon_as_template(cfg!(target_os = "macos"))
+        .icon_templated(tray_image(dark))
         .tooltip("ScribbleCap")
         .menu(&menu)
         .show_menu_on_left_click(true)

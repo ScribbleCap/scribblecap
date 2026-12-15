@@ -17,8 +17,8 @@ scribblecap-capture = { path = "crates/capture" }
 scribblecap-pdf = { path = "crates/pdf" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-tauri = { version = "2.12", features = [] }
-tauri-build = { version = "2.7", features = [] }
+tauri = { version = "2.13", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

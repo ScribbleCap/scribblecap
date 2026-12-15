@@ -1039,14 +1039,14 @@ describe('system share', () => {
 });
 
 describe('PDF viewing', () => {
-  it('opens a multi-page PDF, navigates without losing the session and disables raster edits', async () => {
+  it('opens a multi-page PDF, navigates without losing the session and enables annotation tools', async () => {
     const info = { token: 12, name: 'pages.pdf', page: 0, pages: [{width:200,height:300},{width:300,height:200}] };
     vi.mocked(bridge.openImage).mockResolvedValue({ ...image('pages.pdf'), pdfPage: true, pdf: info });
     vi.mocked(bridge.pdfPage).mockImplementation(async (_info, page) => ({ ...image('pages.pdf'), pdfPage:true, pdf: {...info,page} }));
     render(App);
     await fireEvent.click(screen.getByRole('button', {name:'Open an image'}));
     await waitFor(() => expect(screen.getByLabelText('PDF pages')).toBeTruthy());
-    expect((screen.getByRole('button',{name:'Stamp'}) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button',{name:'Stamp'}) as HTMLButtonElement).disabled).toBe(false);
     const canvasApply = document.querySelector<HTMLButtonElement>('.canvas-controls button[type=submit]')!;
     expect(canvasApply.disabled).toBe(true);
     expect(canvasApply.closest('fieldset')!.disabled).toBe(true);
@@ -1054,5 +1054,158 @@ describe('PDF viewing', () => {
     await waitFor(() => expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe('2'));
     expect(bridge.pdfPage).toHaveBeenCalledWith(info,1);
     expect((screen.getByRole('button',{name:'Next PDF page'}) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+it('retains independent annotations and undo when switching PDF pages', async () => {
+  const info = {token:9,name:'notes.pdf',page:0,pages:[{width:2,height:1},{width:2,height:1}]};
+  vi.mocked(bridge.openImage).mockResolvedValue({...image('notes.pdf'),pdf:info});
+  vi.mocked(bridge.pdfPage).mockImplementation(async (_info,page) => ({...image('notes.pdf'),pdf:{...info,page}}));
+  render(App);
+  await fireEvent.click(screen.getByRole('button',{name:'Open an image'}));
+  await waitFor(() => expect(screen.getByLabelText('PDF pages')).toBeTruthy());
+  await fireEvent.keyDown(window,{key:'a'});
+  const more = screen.getByLabelText('More: canvas, annotations and privacy').closest('details')!; more.open = true;
+  const annotations = screen.getByText('Annotations (0)').closest('details')!; annotations.open = true;
+  await fireEvent.click(screen.getByRole('button',{name:'Add annotation'}));
+  expect(screen.getByText('Annotations (1)')).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button',{name:'Next PDF page'}));
+  await waitFor(() => expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe('2'));
+  expect(screen.getByText('Annotations (0)')).toBeTruthy();
+  await fireEvent.keyDown(window,{key:'o',ctrlKey:true});
+  await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy());
+  await fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  expect(bridge.openImage).toHaveBeenCalledTimes(1);
+  await fireEvent.click(screen.getByRole('button',{name:'Previous PDF page'}));
+  await waitFor(() => expect(screen.getByText('Annotations (1)')).toBeTruthy());
+  await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
+  await waitFor(() => expect(screen.getByText('Annotations (0)')).toBeTruthy());
+});
+
+describe('per-page PDF editing', () => {
+  const info = { token: 22, name: 'annotate.pdf', page: 0, pages: [{width:200,height:100},{width:150,height:200}] };
+  const pageImage = (page: number): LoadedImage => {
+    const width = page === 0 ? 400 : 300, height = page === 0 ? 200 : 400;
+    return { name:info.name, width, height, pixels:new Uint8ClampedArray(width * height * 4), pdfPage:true, pdf:{...info,page} };
+  };
+  async function openPdf() {
+    vi.mocked(bridge.openImage).mockResolvedValue(pageImage(0));
+    vi.mocked(bridge.pdfPage).mockImplementation(async (_info, page) => pageImage(page));
+    render(App);
+    await fireEvent.click(screen.getByRole('button',{name:'Open an image'}));
+    await waitFor(() => expect(screen.getByLabelText('PDF pages')).toBeTruthy());
+    const viewport = screen.getByRole('region',{name:'Image viewport'});
+    Object.assign(viewport,{setPointerCapture:vi.fn(),hasPointerCapture:()=>true,releasePointerCapture:vi.fn(),getBoundingClientRect:()=>({left:0,top:0})});
+    return viewport;
+  }
+  async function draw(viewport: HTMLElement) {
+    await fireEvent.pointerDown(viewport,{pointerId:1,button:0,isPrimary:true,clientX:270,clientY:230});
+    await fireEvent.pointerMove(viewport,{pointerId:1,isPrimary:true,clientX:350,clientY:280});
+    await fireEvent.pointerUp(viewport,{pointerId:1});
+  }
+  async function copyDocument() {
+    const calls = vi.mocked(bridge.copyImage).mock.calls.length;
+    await fireEvent.keyDown(window,{key:'c',ctrlKey:true});
+    await waitFor(()=>expect(bridge.copyImage).toHaveBeenCalledTimes(calls+1));
+    await waitFor(()=>expect(document.querySelector('main')?.getAttribute('aria-busy')).toBe('false'));
+    return JSON.parse(vi.mocked(bridge.copyImage).mock.calls.at(-1)![1]);
+  }
+  async function page(number: number) {
+    await fireEvent.change(screen.getByLabelText('PDF page number'),{target:{value:String(number)}});
+    await waitFor(()=>expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe(String(number)));
+    await waitFor(()=>expect(document.querySelector('main')?.getAttribute('aria-busy')).toBe('false'));
+  }
+  it.each([
+    ['a','arrow'],['l','line'],['r','rectangle'],['u','rectangle'],['o','ellipse'],
+    ['m','freehand'],['h','freehand'],['s','stamp'],['n','step'],
+  ])('draws %s on a PDF using the existing core and output path', async (key,kind) => {
+    const viewport=await openPdf();
+    await fireEvent.keyDown(window,{key}); await draw(viewport);
+    const document=await copyDocument();
+    expect(document.elements).toHaveLength(1); expect(document.elements[0].kind).toBe(kind);
+    await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
+    expect((await copyDocument()).elements).toHaveLength(0);
+    await fireEvent.keyDown(window,{key:'z',ctrlKey:true,shiftKey:true});
+    expect((await copyDocument()).elements).toHaveLength(1);
+  });
+  it('restores page-local elements, dimensions and undo/redo, including dirty work on another page', async () => {
+    const viewport=await openPdf();
+    await fireEvent.keyDown(window,{key:'a'}); await draw(viewport);
+    const first=await copyDocument(); expect(first.canvas).toEqual({width:400,height:200});
+    await page(2); expect((await copyDocument()).elements).toEqual([]);
+    await fireEvent.keyDown(window,{key:'s'}); await draw(viewport);
+    expect((await copyDocument()).elements[0].kind).toBe('stamp');
+    await page(1);
+    expect(await copyDocument()).toEqual(first);
+    await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
+    expect((await copyDocument()).elements).toEqual([]);
+    // Page 2 still has an annotation, so closing/replacing must ask.
+    await fireEvent.keyDown(window,{key:'o',ctrlKey:true});
+    await waitFor(()=>expect(screen.getByRole('alertdialog')).toBeTruthy());
+    expect(screen.getByText('Discard PDF annotations?')).toBeTruthy();
+    expect(within(screen.getByRole('alertdialog')).queryByRole('button',{name:'Save…'})).toBeNull();
+    await fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+    await page(2); const second=await copyDocument();
+    expect(second.canvas).toEqual({width:300,height:400}); expect(second.elements[0].kind).toBe('stamp');
+    await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
+    expect((await copyDocument()).elements).toEqual([]);
+    await page(1); await fireEvent.keyDown(window,{key:'z',ctrlKey:true,shiftKey:true});
+    expect(await copyDocument()).toEqual(first);
+  });
+  it('moves, resizes, recolours and deletes PDF annotations through keyboard controls', async () => {
+    const viewport=await openPdf();
+    await fireEvent.keyDown(window,{key:'r'});
+    await fireEvent.click(screen.getByRole('button',{name:'Add annotation'}));
+    await fireEvent.click(screen.getByRole('button',{name:'Colour #007aff'}));
+    await fireEvent.change(screen.getByLabelText('Stroke size'),{target:{value:'10'}});
+    await fireEvent.click(screen.getByRole('button',{name:'Resize annotation'}));
+    await fireEvent.click(screen.getByRole('button',{name:'1. rectangle'}));
+    await fireEvent.keyDown(viewport,{key:'ArrowRight',shiftKey:true});
+    await fireEvent.keyUp(viewport,{key:'ArrowRight'});
+    const edited=await copyDocument();
+    expect(edited.elements[0]).toMatchObject({stroke:'#007AFFFF',width:10,rect:{x:10,y:0,width:100,height:60}});
+    await page(2); await page(1); expect(await copyDocument()).toEqual(edited);
+    await fireEvent.click(screen.getByRole('button',{name:'1. rectangle'}));
+    await fireEvent.keyDown(viewport,{key:'Delete'});
+    expect((await copyDocument()).elements).toHaveLength(0);
+    await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
+    expect(await copyDocument()).toEqual(edited);
+  });
+  it('commits text before navigation and preserves the page on a render failure', async () => {
+    const viewport=await openPdf();
+    await fireEvent.keyDown(window,{key:'t'});
+    await fireEvent.pointerDown(viewport,{pointerId:1,button:0,isPrimary:true,clientX:270,clientY:230});
+    const textarea=screen.getByRole('textbox',{name:'Annotation text'});
+    await fireEvent.input(textarea,{target:{value:'Page one note'}});
+    await page(2); await page(1);
+    expect((await copyDocument()).elements[0].text).toBe('Page one note');
+    vi.mocked(bridge.pdfPage).mockRejectedValueOnce(new Error('Page rendering failed'));
+    await fireEvent.click(screen.getByRole('button',{name:'Next PDF page'}));
+    await waitFor(()=>expect(screen.getByRole('alert').textContent).toContain('Page rendering failed'));
+    expect((await copyDocument()).elements[0].text).toBe('Page one note');
+    expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe('1');
+  });
+  it('does not navigate mid-drag or allow privacy shortcuts, and never treats export as saving all pages', async () => {
+    const viewport=await openPdf();
+    await fireEvent.keyDown(window,{key:'a'});
+    await fireEvent.pointerDown(viewport,{pointerId:1,button:0,isPrimary:true,clientX:270,clientY:230});
+    await fireEvent.keyDown(window,{key:'PageDown'});
+    expect((screen.getByRole('button',{name:'Next PDF page'}) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe('1');
+    await fireEvent.pointerMove(viewport,{pointerId:1,isPrimary:true,clientX:350,clientY:280});
+    await fireEvent.pointerUp(viewport,{pointerId:1});
+    await fireEvent.keyDown(window,{key:'x'}); await fireEvent.keyDown(window,{key:'p'});
+    expect(screen.queryByText(/Esc to stop/)).toBeNull(); expect(bridge.privacyImage).not.toHaveBeenCalled();
+    vi.mocked(bridge.saveImage).mockResolvedValue('page.png');
+    await fireEvent.click(screen.getByRole('button',{name:'Export flat…'}));
+    await waitFor(()=>expect(bridge.saveImage).toHaveBeenCalled());
+    expect(JSON.parse(vi.mocked(bridge.saveImage).mock.calls[0][1]).elements).toHaveLength(1);
+    await fireEvent.keyDown(window,{key:'o',ctrlKey:true});
+    await waitFor(()=>expect(screen.getByRole('alertdialog')).toBeTruthy());
+    vi.mocked(bridge.openImage).mockResolvedValue(image('new.png'));
+    await fireEvent.click(screen.getByRole('button',{name:'Discard'}));
+    await waitFor(()=>expect(screen.getByLabelText('new.png, 2 by 1 pixels')).toBeTruthy());
+    expect((await copyDocument()).elements).toEqual([]);
+    expect(screen.queryByLabelText('PDF pages')).toBeNull();
   });
 });

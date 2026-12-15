@@ -23,7 +23,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tempfile = "3"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
-tauri-plugin-dialog = "2"
+tauri-plugin-dialog = "2.9"
 tauri-plugin-clipboard-manager = "2"
 
 [lints]
@@ -35,7 +35,7 @@ drag = "2.1.1"
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.14.3", default-features = false, features = ["tokio", "global_shortcuts"] }
 futures-util = "0.3"
-gtk = "0.18"
+gtk = "0.19"
 url = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
