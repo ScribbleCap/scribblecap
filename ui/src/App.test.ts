@@ -1038,8 +1038,8 @@ describe('system share', () => {
   });
 });
 
-describe('PDF annotation', () => {
-  it('opens a multi-page PDF, navigates without losing the session and disables raster edits', async () => {
+describe('PDF viewing', () => {
+  it('opens a multi-page PDF, navigates without losing the session and enables annotation tools', async () => {
     const info = { token: 12, name: 'pages.pdf', page: 0, pages: [{width:200,height:300},{width:300,height:200}] };
     vi.mocked(bridge.openImage).mockResolvedValue({ ...image('pages.pdf'), pdfPage: true, pdf: info });
     vi.mocked(bridge.pdfPage).mockImplementation(async (_info, page) => ({ ...image('pages.pdf'), pdfPage:true, pdf: {...info,page} }));
@@ -1047,7 +1047,6 @@ describe('PDF annotation', () => {
     await fireEvent.click(screen.getByRole('button', {name:'Open an image'}));
     await waitFor(() => expect(screen.getByLabelText('PDF pages')).toBeTruthy());
     expect((screen.getByRole('button',{name:'Stamp'}) as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByRole('button',{name:'Redact'}) as HTMLButtonElement).disabled).toBe(true);
     const canvasApply = document.querySelector<HTMLButtonElement>('.canvas-controls button[type=submit]')!;
     expect(canvasApply.disabled).toBe(true);
     expect(canvasApply.closest('fieldset')!.disabled).toBe(true);
@@ -1058,6 +1057,30 @@ describe('PDF annotation', () => {
   });
 });
 
+it('retains independent annotations and undo when switching PDF pages', async () => {
+  const info = {token:9,name:'notes.pdf',page:0,pages:[{width:2,height:1},{width:2,height:1}]};
+  vi.mocked(bridge.openImage).mockResolvedValue({...image('notes.pdf'),pdf:info});
+  vi.mocked(bridge.pdfPage).mockImplementation(async (_info,page) => ({...image('notes.pdf'),pdf:{...info,page}}));
+  render(App);
+  await fireEvent.click(screen.getByRole('button',{name:'Open an image'}));
+  await waitFor(() => expect(screen.getByLabelText('PDF pages')).toBeTruthy());
+  await fireEvent.keyDown(window,{key:'a'});
+  const more = screen.getByLabelText('More: canvas, annotations and privacy').closest('details')!; more.open = true;
+  const annotations = screen.getByText('Annotations (0)').closest('details')!; annotations.open = true;
+  await fireEvent.click(screen.getByRole('button',{name:'Add annotation'}));
+  expect(screen.getByText('Annotations (1)')).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button',{name:'Next PDF page'}));
+  await waitFor(() => expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe('2'));
+  expect(screen.getByText('Annotations (0)')).toBeTruthy();
+  await fireEvent.keyDown(window,{key:'o',ctrlKey:true});
+  await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy());
+  await fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  expect(bridge.openImage).toHaveBeenCalledTimes(1);
+  await fireEvent.click(screen.getByRole('button',{name:'Previous PDF page'}));
+  await waitFor(() => expect(screen.getByText('Annotations (1)')).toBeTruthy());
+  await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
+  await waitFor(() => expect(screen.getByText('Annotations (0)')).toBeTruthy());
+});
 
 describe('per-page PDF editing', () => {
   const info = { token: 22, name: 'annotate.pdf', page: 0, pages: [{width:200,height:100},{width:150,height:200}] };

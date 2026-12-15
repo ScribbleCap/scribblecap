@@ -2,6 +2,7 @@
   import fontLicense from './licenses/NotoSans-OFL.txt?raw';
   import { titlebarMenus } from './lib/titlebar-menus';
   import { onMount, onDestroy } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { listen } from '@tauri-apps/api/event';
   import * as background from './lib/background';
   import * as bridge from './lib/bridge';
@@ -109,14 +110,16 @@
   let canUndo = $state(false);
   let canRedo = $state(false);
   // Unsaved work: any change since the last load or Save (see lib/dirty.ts).
-  const tracker = createDirtyTracker();
+  let tracker = createDirtyTracker();
+  let pdfRevision = $state(0);
+  const pdfTrackers = new SvelteMap<number, ReturnType<typeof createDirtyTracker>>();
   let dirty = $state(false);
   let prompt = $state.raw<((choice: 'save' | 'discard' | 'cancel') => void) | null>(null);
   let settingsOpen = $state(false);
   let quitting = false;
   let canvasDialog = $state(false);
   const modal = $derived(!!prompt || settingsOpen || canvasDialog);
-  const syncDirty = () => { dirty = image?.pdf ? (core?.pdfHasAnnotations() ?? false) : tracker.dirty; };
+  const syncDirty = () => { dirty = tracker.dirty || [...pdfTrackers.values()].some(page => page.dirty); };
   const paths2d = new WeakMap<WirePath, Path2D>();
   const zoomLabel = $derived(view.scale * 100 < 1 ? `${(view.scale * 100).toPrecision(2)}%` : `${Math.round(view.scale * 100)}%`);
   let clipped = $state({ hidden: 0, partial: 0 });
@@ -170,12 +173,13 @@
       if (!context) throw new Error('The image canvas could not be created.');
       context.putImageData(new ImageData(next.pixels, next.width, next.height), 0, 0);
       core.reset(next.width, next.height);
-      if (next.pdf) core.pdfPage(next.pdf.page, next.width, next.height);
       browserBackgrounds.clear(); nextBrowserRevision = 0; clipped = { hidden: 0, partial: 0 };
       items = []; selected = null; gesture = null; canUndo = false; canRedo = false;
+      pdfTrackers.clear(); tracker = createDirtyTracker();
+      if (next.pdf) { core.selectPage(next.pdf.page, next.width, next.height); pdfTrackers.set(next.pdf.page, tracker); }
       tracker.reset(); syncDirty();
       source = nextSource; image = next;
-      if (next.pdf) { tool = 'select'; privacyMode = null; }
+      if (next.pdf) { privacyMode = null; }
       view = fitViewport(next, area); fitted = true;
       document.title = `${next.name} — ScribbleCap`;
     } catch (cause) {
@@ -206,8 +210,7 @@
   }
   /** Resolves true when the open image may be replaced: nothing unsaved, or the person chose Save… (and it saved) or Discard. */
   async function confirmReplace(): Promise<boolean> {
-    finishText();
-    commit();
+    finishText(); commit();
     if (!dirty) return true;
     if (prompt) return false;
     const choice = await new Promise<'save' | 'discard' | 'cancel'>(resolve => { prompt = resolve; });
@@ -224,24 +227,25 @@
     if (bridge.desktop) void replaceWith(bridge.openImage);
     else void confirmReplace().then(ok => { if (ok && alive) fileInput.click(); });
   }
+  function drawPdfAnnotations(page: number, context: CanvasRenderingContext2D, scale: number) {
+    context.save(); context.scale(scale, scale);
+    for (const item of core?.pagePaint(page) ?? []) for (const path of item.paths) paint(context, path);
+    context.restore();
+  }
   async function changePdfPage(page: number) {
-    const current = image, info = current?.pdf;
+    const info = image?.pdf;
     if (!info || !core || busy || gesture || page < 0 || page >= info.pages.length || page === info.page) return;
-    // Finish pending text/nudges before leaving; switching pages is not an undo step.
-    finishText(); commit();
-    busy = true; error = '';
+    finishText(); commit(); busy = true; error = '';
     try {
       const next = await bridge.pdfPage(info, page);
-      if (!alive || image !== current) return;
+      if (!alive) return;
       const nextSource = rasterCanvas(next);
-      const state = core.pdfPage(page, next.width, next.height);
-      const nextItems = measured(state.elements ?? []);
-      source = nextSource; image = next; items = nextItems;
-      selected = null; privacyMode = null;
-      ({ canUndo, canRedo } = state); syncDirty(); updateClipping();
-      view = fitViewport(next, area); fitted = true;
-      outputStatus = `Page ${page + 1}. ${items.length} annotations`;
-    } catch (cause) { if (alive) report(cause); }
+      const restored = core.selectPage(page, next.width, next.height);
+      items = measured(restored.elements ?? []); selected = null; gesture = null;
+      ({canUndo,canRedo} = restored);
+      tracker = pdfTrackers.get(page) ?? createDirtyTracker(); pdfTrackers.set(page, tracker);
+      image = next; source = nextSource; view = fitViewport(next,area); fitted = true; syncDirty();
+    } catch (cause) { report(cause); }
     finally { if (alive) busy = false; }
   }
   function startCapture(mode: capture.CaptureMode) { void replaceWith(() => capture.captureImage(mode)); }
@@ -362,7 +366,7 @@
     try {
       const result = core.commit();
       ({ canUndo, canRedo } = result);
-      if (result.changed) { tracker.step(); syncDirty(); updateClipping(); }
+      if (result.changed) { tracker.step(); syncDirty(); updateClipping(); pdfRevision++; }
     } catch (cause) { report(cause); }
   }
   async function travel(direction: 'undo' | 'redo') {
@@ -388,7 +392,7 @@
       if (backgroundChanged) { view = fitViewport(next, area); fitted = true; }
       ({ canUndo, canRedo } = restored); items = nextItems; updateClipping();
       if (direction === 'undo') tracker.undo(); else tracker.redo();
-      syncDirty();
+      syncDirty(); pdfRevision++;
       outputStatus = direction === 'undo' && backgroundChanged
         ? 'Undo restored earlier background pixels. Save/export/copy include them; redo the privacy edit before sharing the cleaned version.'
         : `${direction === 'undo' ? 'Undid' : 'Redid'} edit. ${items.length} annotations`;
@@ -541,9 +545,9 @@
     if (image?.pdf) {
       if (event.key === 'PageDown') { event.preventDefault(); changePdfPage(image.pdf.page + 1); }
       if (event.key === 'PageUp') { event.preventDefault(); changePdfPage(image.pdf.page - 1); }
-      if (event.key === 'PageDown' || event.key === 'PageUp') return;
+      if (event.key === 'PageUp' || event.key === 'PageDown' || key === 'p' || key === 'x') return;
     }
-    if ((key === 'p' || key === 'x') && bridge.desktop && !image.pdf) { event.preventDefault(); privacyMode = key === 'p' ? 'pixelate' : 'redact'; selected = null; return; }
+    if ((key === 'p' || key === 'x') && bridge.desktop) { event.preventDefault(); privacyMode = key === 'p' ? 'pixelate' : 'redact'; selected = null; return; }
     if (event.key === '[' || event.key === ']') {
       event.preventDefault(); const sizes = [2, 4, 6, 10, 16]; const index = sizes.indexOf(style.width);
       changeStyle({ ...style, width: sizes[Math.max(0, Math.min(4, index + (event.key === ']' ? 1 : -1)))] }); return;
@@ -888,7 +892,7 @@
   {#if error}<div class="error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label="Dismiss error">×</button></div>{/if}
   {#if image?.pdf}<p class="privacy-notice">PDF annotations are session-only. Export each page as an image. PDF Save and privacy tools are not available yet.</p>{/if}
   <div class="workspace">
-    {#if image?.pdf}<PdfPages info={image.pdf} busy={busy || !!gesture} select={changePdfPage} />{/if}
+    {#if image?.pdf}<PdfPages info={image.pdf} busy={busy || !!gesture} select={changePdfPage} revision={pdfRevision} draw={drawPdfAnnotations} />{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (The viewport is focusable for keyboard editing and panning; toolbar buttons provide zoom.) -->
     <div class="viewport" bind:this={stage} role="region" aria-label="Image viewport" aria-describedby="viewport-help annotation-help" tabindex="0" style:cursor={image ? cursor : undefined} onwheel={onWheel} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onlostpointercapture={up} onpointerleave={() => hovering = false} ondblclick={onDoubleClick}>
       {#if image}<canvas bind:this={canvas} aria-label={`${image.name}, ${image.width} by ${image.height} pixels`}></canvas>

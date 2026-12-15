@@ -106,14 +106,11 @@ Space-panning, and undo/redo of each edit. `cargo test -p scribblecap-core-wasm`
 natively. Manual check: run `pnpm --dir ui tauri dev`, open an image and draw each
 shape.
 
-## PDF page sessions (M6-4)
+## Per-page PDF sessions
 
-After `reset`, `{"op":"pdfPage","page":0,"canvas":[w,h]}` activates a page and
-returns the same complete state as undo/redo. Subsequent switches retain each
-visited page's vector document, history and ID counter; they never retain page
-bitmap bytes. A changed size for an already visited page is rejected. `reset`
-clears the page bank when the document is replaced, including PDFs with the same
-page indices. `{"op":"pdfHasAnnotations"}` reports annotations on any page for
-the unsaved-work prompt. The `document` operation still describes only the active
-page, allowing all raster outputs to reuse their existing renderer. See
-[pdf.md](pdf.md#annotate-pages-m6-4) for session-only persistence and privacy limits.
+`selectPage` accepts a zero-based `page` below 10,000 and `canvas: [width,height]`.
+It retains the current document, IDs and undo/redo stack and returns the selected
+page's restored elements/history state. An existing page cannot change canvas
+size. `pageDocuments` returns a map of visited page indices to validated document
+JSON strings, with runtime background identities removed. `reset` clears all pages.
+Neither operation loads PDF bytes or introduces UI/OS code into core.

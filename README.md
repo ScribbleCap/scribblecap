@@ -17,7 +17,7 @@ and PDFs on Linux, Windows and macOS.
   highlighter, stamps, step numbers, pixelate and redact.
 - **Share** by copying, dragging out or saving. Saved files stay ordinary images that
   open anywhere, and they reopen in ScribbleCap still editable.
-- **Opens** PNG, JPEG, WebP, TIFF, BMP and GIF; read-only PDF page previews and thumbnails.
+- **Opens** PNG, JPEG, WebP, TIFF, BMP and GIF; PDF page previews, thumbnails and session annotations.
 - **Coming after the first release:** HEIF/HEIC, AVIF, SVG, and PDF markup with standard
   annotations that show up in Acrobat, Preview and browsers.
 - **Scriptable**: a command-line mode for scripts, CI and AI agents.
@@ -102,7 +102,7 @@ than ScribbleCap.
 
 **Works today:** open, paste or drop an image; annotate; undo; copy, save and export;
 drag out; crop, resize and rotate; capture (macOS, Windows, X11; Wayland in progress).
-**Not yet:** PDF annotation/saving, installers, signed builds. Please report problems as
+**Not yet:** PDF saving/redaction, installers, signed builds. Please report problems as
 [issues](https://github.com/ScribbleCap/scribblecap/issues).
 
 ## Why

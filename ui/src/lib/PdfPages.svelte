@@ -1,25 +1,40 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { PdfInfo } from './image-packet';
   import { pdfPage } from './bridge';
-  let { info, busy, select }: { info: PdfInfo; busy: boolean; select: (page: number) => void } = $props();
+  let { info, busy, select, revision = 0, draw }: { info: PdfInfo; busy: boolean; select: (page: number) => void; revision?: number; draw?: (page: number, context: CanvasRenderingContext2D, scale: number) => void } = $props();
   let thumbnails = $state<Record<number, string>>({});
   let error = $state('');
+  const cache: Record<string, HTMLCanvasElement> = {};
+  let cachedToken = -1;
   const visible = $derived(Array.from({ length: Math.min(9, info.pages.length) }, (_, i) => Math.max(0, Math.min(info.page - 4, info.pages.length - 9)) + i));
   $effect(() => {
-    const snapshot = info, pages = visible;
+    const snapshot = info, pages = visible, generation = revision;
+    if (cachedToken !== info.token) { for (const key in cache) delete cache[key]; cachedToken = info.token; }
     let cancelled = false;
     thumbnails = {}; error = '';
-    void (async () => {
+    void untrack(async () => {
       for (const page of pages) {
         try {
-          const image = await pdfPage(snapshot, page, true);
-          if (cancelled) return;
-          const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
-          canvas.getContext('2d')?.putImageData(new ImageData(image.pixels, image.width, image.height), 0, 0);
+          const key = `${snapshot.token}/${page}`;
+          let background = cache[key];
+          if (!background) {
+            const image = await pdfPage(snapshot, page, true);
+            if (cancelled) return;
+            background = document.createElement('canvas'); background.width = image.width; background.height = image.height;
+            background.getContext('2d')?.putImageData(new ImageData(image.pixels, image.width, image.height), 0, 0);
+            // Keep only the visible thumbnail window, never full-size page images.
+            for (const old in cache) if (!pages.some(index => old === `${snapshot.token}/${index}`)) delete cache[old];
+            cache[key] = background;
+          }
+          if (cancelled || generation !== revision) return;
+          const canvas = document.createElement('canvas'); canvas.width = background.width; canvas.height = background.height;
+          const context = canvas.getContext('2d');
+          if (context) { context.drawImage(background,0,0); draw?.(page,context,canvas.width / Math.floor(Math.min(4096, Math.max(1, snapshot.pages[page].width * 2)))); }
           thumbnails[page] = canvas.toDataURL('image/png');
         } catch (cause) { if (!cancelled) error = String(cause); return; }
       }
-    })();
+    });
     return () => { cancelled = true; };
   });
 </script>
