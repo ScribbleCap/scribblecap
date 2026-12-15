@@ -15,9 +15,10 @@ when focus is in the viewport. Only the selected page and nearby thumbnails rend
 so a 100-page document does not allocate 100 page-sized bitmaps. Existing standard
 annotations are displayed by PDFium as page content for now.
 
-This milestone is read-only. Pan and zoom work; annotations, raster transforms and
-privacy edits are disabled. Copy, Share, drag-out and Export flat produce the current
-page as an image. Save is disabled to avoid implying that a PNG is an edited PDF.
+M6-4 adds drawing tools, text, stamps, styles and selection on each page.
+Annotations and undo/redo remain independent when navigating pages. Raster canvas
+transforms and content privacy edits remain disabled for PDFs. Copy, Share, drag-out and Export flat produce the current
+page as an image. Save remains disabled until standard PDF saving in M6-5; Export flat produces a PNG of the current annotated page.
 Page previews render at two pixels per PDF point, up to 4096 pixels wide; zoom
 scales this preview. Per-page editing and native PDF saves are later milestones.
 
@@ -64,3 +65,42 @@ M6-4 adds per-page tool state and session undo. M6-5 adds standard annotations w
 appearance streams and an embedded editable document, preserving original bytes via
 incremental updates. M6-6 must remove actual content and historical copies of secrets;
 M6-7 imports supported standard annotations from other applications.
+
+## Page annotation sessions (M6-4)
+
+Page documents and history remain in a single core WASM session. Switching pages
+retains vectors/history without caching every full-page bitmap. Opening another
+file resets the page session. Dirty state includes edits on every visited page, so
+Open/Paste/capture and Quit still show the unsaved-work prompt after navigating away
+from an edited page. Undo/redo applies to the current page and preserves other pages.
+
+The core protocol adds `selectPage` (page index and canvas) and `pageDocuments`
+(validated per-page documents for later saves). These are UI-free session operations;
+core never loads PDF bytes or calls PDFium. Shapes and their appearance use the
+existing tools and core geometry. Raster-only transforms and PDF content privacy
+operations are reserved for their own milestones.
+
+- [ ] Draw on two pages; return to each, move/resize, undo and redo independently.
+- [ ] Add text, arrows, marker/highlighter and original stamps on different pages.
+  Copy/export each page and compare its overlay with the editor.
+- [ ] Navigate away from a dirty page, then Open/Paste/capture or Quit. Verify the
+  unsaved-work prompt still appears; cancelling preserves every page's edits.
+- [ ] Replace the PDF with an image or another PDF; old page state must not return.
+
+### Pending edits and discarding a PDF session
+
+Text and pending keyboard nudges are committed before changing pages, exporting,
+or asking to replace the document. Navigation controls are disabled during a
+pointer gesture. Copy/export continue to render the current page through the
+existing output path; exporting does not mark all PDF pages saved.
+
+PDF Save remains M6-5. A dirty PDF's discard prompt offers Cancel and Discard,
+explains that annotations on all pages will be lost, and does not offer the
+unavailable Save action. Cancel is focused by default. The session-only note and
+viewport keyboard help explain the limits. Privacy tools remain disabled until
+real PDF content redaction is available in M6-6.
+
+Manual checks pending: navigate while typing/nudging or dragging; copy/export
+unfinished text; cancel Open/Paste/capture/Quit from a different dirty page;
+check the PDF toolbar with Stamp selected and More open at 800 × 560 and 1100 px.
+The merged page-session protocol and annotated sidebar thumbnails are unchanged.
