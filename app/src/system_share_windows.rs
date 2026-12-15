@@ -213,14 +213,13 @@ mod tests {
                 .unwrap()
                 .join()
                 .unwrap();
+            // StorageFile expands Windows 8.3 aliases; compare its normalized identity.
+            let expected = file.Path().unwrap();
             let items = storage_items(&file).unwrap();
             drop(file);
             let iterator = items.First().unwrap();
             assert!(iterator.HasCurrent().unwrap());
-            assert_eq!(
-                iterator.Current().unwrap().Path().unwrap(),
-                HSTRING::from(path.as_os_str())
-            );
+            assert_eq!(iterator.Current().unwrap().Path().unwrap(), expected);
             assert!(!iterator.MoveNext().unwrap());
         })
         .join()
