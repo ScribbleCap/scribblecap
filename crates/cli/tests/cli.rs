@@ -301,3 +301,60 @@ fn unknown_extension_needs_format() {
     ]);
     assert_eq!(o.status.code(), Some(2));
 }
+
+#[test]
+fn packaged_agent_example_annotates_renders_and_preserves_editability() {
+    let dir = temp_dir();
+    let source = dir.join("input.png");
+    let image = RasterImage::new(320, 200, [255, 255, 255, 255].repeat(320 * 200)).unwrap();
+    let original = encode(&image, RasterFormat::Png).unwrap();
+    std::fs::write(&source, &original).unwrap();
+    let document = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../agent-plugin/skills/annotate-image/examples/annotations.json");
+    let annotated = dir.join("annotated.png");
+    ok(&run(&[
+        OsStr::new("annotate"),
+        source.as_os_str(),
+        document.as_os_str(),
+        OsStr::new("-o"),
+        annotated.as_os_str(),
+    ]));
+    let bytes = std::fs::read(&annotated).unwrap();
+    let opened = open(&bytes).unwrap();
+    let editable = opened.editable.unwrap();
+    assert_eq!(editable.document.elements.len(), 4);
+    assert_eq!(editable.resources[0].bytes, original);
+    assert_eq!(std::fs::read(&source).unwrap(), original);
+    assert_eq!(pixel(&opened.raster.image, 20, 40), [224, 64, 64, 255]);
+    assert_eq!(pixel(&opened.raster.image, 0, 0), [255; 4]);
+    assert_ne!(opened.raster.image.pixels(), image.pixels());
+
+    let flat = dir.join("share.png");
+    ok(&run(&[
+        OsStr::new("render"),
+        annotated.as_os_str(),
+        OsStr::new("-o"),
+        flat.as_os_str(),
+    ]));
+    let flattened = open(&std::fs::read(&flat).unwrap()).unwrap();
+    assert!(flattened.editable.is_none());
+    assert_eq!(flattened.raster.image.width(), 320);
+    assert_eq!(flattened.raster.image.height(), 200);
+    assert_eq!(
+        flattened.raster.image.pixels(),
+        opened.raster.image.pixels()
+    );
+
+    let converted = dir.join("annotated.webp");
+    ok(&run(&[
+        OsStr::new("convert"),
+        annotated.as_os_str(),
+        OsStr::new("-o"),
+        converted.as_os_str(),
+    ]));
+    let converted = open(&std::fs::read(converted).unwrap()).unwrap();
+    let payload = converted.editable.unwrap();
+    assert_eq!(payload.document, editable.document);
+    assert_eq!(payload.resources[0].bytes, original);
+    std::fs::remove_dir_all(dir).unwrap();
+}

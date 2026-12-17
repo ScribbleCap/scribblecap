@@ -192,6 +192,9 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   dismissal. Automated tests pass; macOS maintainer re-check and native toolbar
   layout inspection remain pending; see [editor-tools.md](editor-tools.md#editor-feedback-fixes-macos-follow-up).
 - [x] **M5-4 CLI**: `annotate`, `render`, `convert` with docs and examples ([cli.md](cli.md)).
+  Skills-only agent integration: [portable plugin](../agent-plugin/README.md),
+  offline manifest validation and a CLI-tested annotation example. Installation
+  and end-to-end use in an Agent Plugins-compatible host remain unverified.
 - [ ] **M5-5 System share** on macOS and Windows: a **Share…** item in the Share menu
   opens the operating system's share sheet with the annotated image (macOS
   `NSSharingServicePicker`; Windows `DataTransferManager` share UI). Linux has no

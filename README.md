@@ -20,7 +20,8 @@ and PDFs on Linux, Windows and macOS.
 - **Opens** PNG, JPEG, WebP, TIFF, BMP and GIF; PDF page previews, thumbnails and session annotations.
 - **Coming after the first release:** HEIF/HEIC, AVIF, SVG, and PDF markup with standard
   annotations that show up in Acrobat, Preview and browsers.
-- **Scriptable**: a command-line mode for scripts, CI and AI agents.
+- **Scriptable**: a [command-line mode](docs/cli.md) for scripts, CI and AI agents,
+  with an optional [skills-only agent plugin](agent-plugin/README.md).
 
 See [docs/vision.md](docs/vision.md) for goals and non-goals.
 
