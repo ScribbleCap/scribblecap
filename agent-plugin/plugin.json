@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "scribblecap",
+  "version": "0.1.0",
+  "description": "Annotate images and prepare editable or flattened outputs with the ScribbleCap CLI.",
+  "repository": "https://github.com/ScribbleCap/scribblecap",
+  "license": "MIT OR Apache-2.0",
+  "keywords": [
+    "images",
+    "annotations",
+    "cli"
+  ]
+}
