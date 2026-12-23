@@ -15,12 +15,12 @@ when focus is in the viewport. Only the selected page and nearby thumbnails rend
 so a 100-page document does not allocate 100 page-sized bitmaps. Existing standard
 annotations are displayed by PDFium as page content for now.
 
-M6-4 adds drawing tools, text, stamps, styles and selection on each page.
-Annotations and undo/redo remain independent when navigating pages. Raster canvas
-transforms and content privacy edits remain disabled for PDFs. Copy, Share, drag-out and Export flat produce the current
-page as an image. Save remains disabled until standard PDF saving in M6-5; Export flat produces a PNG of the current annotated page.
+Drawing tools, text, stamps, styles and selection work on each page (M6-4, below).
+Raster canvas transforms and content privacy edits remain disabled for PDFs. Copy,
+Share, drag-out and Export flat produce the current annotated page as an image. Save
+remains disabled until standard PDF saving in M6-5.
 Page previews render at two pixels per PDF point, up to 4096 pixels wide; zoom
-scales this preview. Per-page editing and native PDF saves are later milestones.
+scales this preview.
 
 The native source PDF stays in Rust. A session token rejects results from a PDF
 that has since been replaced. Failed opens retain the previous document. Limits:
@@ -56,12 +56,12 @@ source resource or the absolute development override, never the working director
   all pages into full-resolution bitmap memory.
 - [ ] Desktop: corrupt, password-protected and oversized PDF failures preserve the
   previous document. Opening an image or capture clears PDF navigation.
-- [ ] Desktop: Copy/Export/drag-out show only the current page; drawing, privacy,
-  canvas transforms and Save remain disabled in viewing mode.
+- [ ] Desktop: Copy/Export/drag-out show only the current page; privacy, canvas
+  transforms and Save remain disabled.
 
 ## Next milestones
 
-M6-4 adds per-page tool state and session undo. M6-5 adds standard annotations with
+M6-5 adds standard annotations with
 appearance streams and an embedded editable document, preserving original bytes via
 incremental updates. M6-6 must remove actual content and historical copies of secrets;
 M6-7 imports supported standard annotations from other applications.
@@ -72,7 +72,9 @@ Page documents and history remain in a single core WASM session. Switching pages
 retains vectors/history without caching every full-page bitmap. Opening another
 file resets the page session. Dirty state includes edits on every visited page, so
 Open/Paste/capture and Quit still show the unsaved-work prompt after navigating away
-from an edited page. Undo/redo applies to the current page and preserves other pages.
+from an edited page. For a PDF the prompt names the edited pages and offers only
+Cancel and Discard, because there is no PDF save yet. Undo/redo applies to the
+current page and preserves other pages.
 
 The core protocol adds `selectPage` (page index and canvas) and `pageDocuments`
 (validated per-page documents for later saves). These are UI-free session operations;

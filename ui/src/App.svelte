@@ -226,6 +226,8 @@
     if (bridge.desktop) void replaceWith(bridge.openImage);
     else void confirmReplace().then(ok => { if (ok && alive) fileInput.click(); });
   }
+  /** One-based numbers of the PDF pages with unsaved edits. */
+  function annotatedPages() { return [...pdfTrackers].filter(([, page]) => page.dirty).map(([page]) => page + 1).sort((a, b) => a - b); }
   function drawPdfAnnotations(page: number, context: CanvasRenderingContext2D, scale: number) {
     context.save(); context.scale(scale, scale);
     for (const item of core?.pagePaint(page) ?? []) for (const path of item.paths) paint(context, path);
@@ -243,7 +245,7 @@
       items = measured(restored.elements ?? []); selected = null; gesture = null;
       ({canUndo,canRedo} = restored);
       tracker = pdfTrackers.get(page) ?? createDirtyTracker(); pdfTrackers.set(page, tracker);
-      image = next; source = nextSource; view = fitViewport(next,area); fitted = true; syncDirty();
+      image = next; source = nextSource; view = fitViewport(next,area); fitted = true; syncDirty(); updateClipping();
     } catch (cause) { report(cause); }
     finally { if (alive) busy = false; }
   }
@@ -299,7 +301,7 @@
   function copyImage() { void output(async (image, document) => { await bridge.copyImage(image, document); if (alive) outputStatus = 'Image copied'; }); }
   /** True only when a file was written; a cancelled dialog or a failure is false. Export is not a Save. */
   async function saveImage(saveAs = false, flat = false): Promise<boolean> {
-    if (image?.pdf && !flat) { error = 'PDF editing and saving are not available yet. Use Export flat for a PNG of this page.'; return false; }
+    if (image?.pdf && !flat) { error = 'PDF saving is not available yet. Use Export flat for a PNG of this page.'; return false; }
     let saved = false;
     await output(async (current, document) => {
       const name = await bridge.saveImage(current, document, saveAs, flat);
@@ -369,6 +371,7 @@
   }
   async function travel(direction: 'undo' | 'redo') {
     if (!core || !image || gesture || busy) return;
+    commit(); // a nudge whose arrow key is still down is its own step, here and in the dirty tracker
     busy = true;
     let changed = false;
     const previousRevision = image.privacyRevision ?? 0;
@@ -886,7 +889,7 @@
     </div>
   </header>
   {#if privacyMode}<p class="privacy-notice">Drag over the area to {privacyMode}. <span>Esc to stop</span></p>{/if}
-  {#if clipped.hidden || clipped.partial}<p aria-live="polite">{clipped.hidden} hidden and {clipped.partial} partly clipped annotations remain editable and in saved files. Expand the canvas or Undo to reveal them.</p>{/if}
+  {#if clipped.hidden || clipped.partial}<p aria-live="polite">{clipped.hidden} hidden and {clipped.partial} partly clipped annotations remain editable{image?.pdf ? '. Undo to reveal them.' : ' and in saved files. Expand the canvas or Undo to reveal them.'}</p>{/if}
   {#if error}<div class="error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label="Dismiss error">×</button></div>{/if}
   {#if image?.pdf}<p class="privacy-notice">PDF annotations stay in this session. Export flat saves the current page as PNG.</p>{/if}
   <div class="workspace">
@@ -937,7 +940,7 @@
     <pre>{fontLicense}</pre>
     <form method="dialog"><button>Close notices</button></form>
   </dialog>
-  {#if prompt}<UnsavedPrompt choose={prompt} />{/if}
+  {#if prompt}<UnsavedPrompt choose={prompt} pdfPages={image?.pdf ? annotatedPages() : undefined} />{/if}
   {#if settingsOpen}<SettingsPanel close={() => settingsOpen = false} changed={preferencesChanged} />{/if}
   <input class="file-input" bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/tiff,image/bmp,image/gif" aria-label="Choose an image" onchange={() => { const file = fileInput.files?.[0]; if (file) void load(() => bridge.browserImage(file, file.name)); fileInput.value = ''; }} />
 </main>

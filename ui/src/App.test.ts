@@ -1081,3 +1081,67 @@ it('retains independent annotations and undo when switching PDF pages', async ()
   await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
   await waitFor(() => expect(screen.getByText('Annotations (0)')).toBeTruthy());
 });
+
+describe('leaving an edited PDF page', () => {
+  async function openAnnotated() {
+    const info = {token:9,name:'notes.pdf',page:0,pages:[{width:2,height:1},{width:2,height:1}]};
+    vi.mocked(bridge.openImage).mockResolvedValue({...image('notes.pdf'),pdf:info});
+    vi.mocked(bridge.pdfPage).mockImplementation(async (_info,page) => ({...image('notes.pdf'),pdf:{...info,page}}));
+    render(App);
+    await fireEvent.click(screen.getByRole('button',{name:'Open an image'}));
+    await waitFor(() => expect(screen.getByLabelText('PDF pages')).toBeTruthy());
+    await fireEvent.keyDown(window,{key:'a'});
+    screen.getByLabelText('More: canvas, annotations and privacy').closest('details')!.open = true;
+    screen.getByText('Annotations (0)').closest('details')!.open = true;
+    await fireEvent.click(screen.getByRole('button',{name:'Add annotation'}));
+    expect(screen.getByText('Annotations (1)')).toBeTruthy();
+    return screen.getByLabelText('Image viewport');
+  }
+  const onPage = (page: string) => waitFor(() => expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe(page));
+
+  it('keeps the unsaved prompt after undoing a nudge that was still held down', async () => {
+    const viewport = await openAnnotated();
+    await fireEvent.keyDown(viewport,{key:'ArrowRight'});
+    await fireEvent.keyDown(viewport,{key:'PageDown'});
+    await onPage('2');
+    await fireEvent.keyUp(viewport,{key:'ArrowRight'});
+    await fireEvent.keyDown(viewport,{key:'PageUp'});
+    await onPage('1');
+    await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
+    expect(screen.getByText('Annotations (1)')).toBeTruthy();
+    await fireEvent.keyDown(window,{key:'o',ctrlKey:true});
+    await fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Cancel'}));
+    expect(bridge.openImage).toHaveBeenCalledTimes(1);
+    await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
+    expect(screen.getByText('Annotations (0)')).toBeTruthy();
+  });
+
+  it('shows the clipping notice only on the page it belongs to', async () => {
+    const viewport = await openAnnotated();
+    await fireEvent.keyDown(viewport,{key:'ArrowRight',shiftKey:true});
+    await fireEvent.keyUp(viewport,{key:'ArrowRight',shiftKey:true});
+    expect(screen.getByText(/1 hidden and 0 partly clipped/)).toBeTruthy();
+    await fireEvent.keyDown(viewport,{key:'PageDown'});
+    await onPage('2');
+    expect(screen.queryByText(/partly clipped annotations/)).toBeNull();
+    await fireEvent.keyDown(viewport,{key:'PageUp'});
+    await onPage('1');
+    expect(screen.getByText(/1 hidden and 0 partly clipped/)).toBeTruthy();
+  });
+
+  it('names the annotated pages and offers no Save before replacing the PDF', async () => {
+    const viewport = await openAnnotated();
+    await fireEvent.keyDown(viewport,{key:'PageDown'});
+    await onPage('2');
+    await fireEvent.keyDown(window,{key:'o',ctrlKey:true});
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).queryByRole('button',{name:'Save…'})).toBeNull();
+    expect(dialog.textContent).toContain('page 1');
+    expect(document.activeElement).toBe(within(dialog).getByRole('button',{name:'Cancel'}));
+    vi.mocked(bridge.openImage).mockResolvedValue(image('next.png'));
+    await fireEvent.click(within(dialog).getByRole('button',{name:'Discard'}));
+    await waitFor(() => expect(screen.getByLabelText('next.png, 2 by 1 pixels')).toBeTruthy());
+    expect(screen.queryByLabelText('PDF pages')).toBeNull();
+    expect(screen.getByText('Annotations (0)')).toBeTruthy();
+  });
+});
