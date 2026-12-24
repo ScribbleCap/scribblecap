@@ -5,7 +5,7 @@ use rustybuzz::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::primitives::{circle, fill, rounded_rect, stroke};
+use super::primitives::{circle, fill, rounded_rect};
 use super::{PaintedPath, UnsupportedShape};
 use crate::{Color, Path, Point, Rect, Step, Text, TextAlign, TextStyle};
 
@@ -270,30 +270,21 @@ pub(super) fn text_paths(text: &Text) -> Result<Vec<PaintedPath>, UnsupportedSha
     if text.text.is_empty() {
         return Ok(paths);
     }
-    match text.style {
-        TextStyle::Plain | TextStyle::Label => stroke(
-            &mut paths,
-            layout.path.clone(),
-            contrast(text.color),
-            text.font_size * 0.28,
-            true,
-        ),
-        TextStyle::Bubble => {
-            let pad = text.font_size * 0.3;
-            let rect = Rect::new(
-                text.origin.x - pad,
-                text.origin.y - pad,
-                layout.width + 2.0 * pad,
-                layout.height + 2.0 * pad,
-            );
-            let mut tail = Path::new();
-            tail.move_to(Point::new(rect.x + pad, rect.y + rect.height - pad))
-                .line_to(Point::new(rect.x + pad, rect.y + rect.height + pad))
-                .line_to(Point::new(rect.x + 3.0 * pad, rect.y + rect.height - pad))
-                .close();
-            fill(&mut paths, tail, contrast(text.color));
-            fill(&mut paths, rounded_rect(rect, pad), contrast(text.color));
-        }
+    if text.style == TextStyle::Bubble {
+        let pad = text.font_size * 0.3;
+        let rect = Rect::new(
+            text.origin.x - pad,
+            text.origin.y - pad,
+            layout.width + 2.0 * pad,
+            layout.height + 2.0 * pad,
+        );
+        let mut tail = Path::new();
+        tail.move_to(Point::new(rect.x + pad, rect.y + rect.height - pad))
+            .line_to(Point::new(rect.x + pad, rect.y + rect.height + pad))
+            .line_to(Point::new(rect.x + 3.0 * pad, rect.y + rect.height - pad))
+            .close();
+        fill(&mut paths, tail, contrast(text.color));
+        fill(&mut paths, rounded_rect(rect, pad), contrast(text.color));
     }
     fill(&mut paths, layout.path, text.color);
     Ok(paths)

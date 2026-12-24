@@ -14,6 +14,21 @@ fn text(value: &str) -> Text {
     }
 }
 
+/// Plain text and labels are their glyphs alone, with no outline around them.
+#[test]
+fn plain_text_and_labels_paint_only_their_glyphs() {
+    for style in [TextStyle::Plain, TextStyle::Label] {
+        for color in [Color::rgb(229, 25, 74), Color::rgb(255, 255, 255)] {
+            let mut t = text("Hello");
+            t.style = style;
+            t.color = color;
+            let paths = shape_paths(&Shape::Text(t)).unwrap();
+            assert_eq!(paths.len(), 1);
+            assert_eq!(paths[0].style, geometry::PaintStyle::Fill(color));
+        }
+    }
+}
+
 #[test]
 fn all_text_styles_and_step_numbers_have_shared_paths() {
     for style in [TextStyle::Plain, TextStyle::Bubble, TextStyle::Label] {

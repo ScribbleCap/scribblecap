@@ -231,13 +231,17 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
 Release safeguards from the 2026-12-24 IP and compliance audit. Start these after the
 basic pending work above (manual desktop checks in [manual-testing.md](manual-testing.md)).
 
-- [ ] **M5-8 Independent arrow and stroke smoothing** (before the first release).
-  Replace `arrow_outline`, the freehand point filter and any curve-fit tuning values
-  that came from the reverse-engineering findings. The author, human or AI session,
-  must not have read the findings, `re-work/` or the code being replaced; they work
-  from a short behaviour brief. Arrow: a plain, common arrow drawn to any length and
-  width. Smoothing: a published algorithm with its source cited and values chosen by
-  our own testing. Done when: the app and the website demo use the new shapes; design
+- [~] **M5-8 Independent arrow, stroke smoothing and text style** (before the first
+  release). Replace `arrow_outline`, the freehand point filter, the rule that picks
+  black or white behind bubble text and for step digits, and any curve-fit tuning values
+  that came from the reverse-engineering findings. The text outline is already removed.
+  The author, human or AI session, must not have read the findings, `re-work/`, the code
+  being replaced or the docs that describe its values; they work from a short behaviour
+  brief. Arrow: a plain, common arrow drawn to any length and width. Smoothing: a
+  published algorithm with its source cited and values chosen by our own testing. Text:
+  an optional outline or shadow, off by default, whose values we choose ourselves. Done
+  when: the app and the website demo use the new shapes and text style; [rendering.md](rendering.md) and
+  [file-format.md](file-format.md) describe the new text style; design
   sources are recorded in [assets/README.md](../assets/README.md); golden files are
   regenerated and reviewed; strokes look smooth without lagging or missing the pointer;
   existing files still open.
