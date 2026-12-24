@@ -261,6 +261,15 @@ basic pending work above (manual desktop checks in [manual-testing.md](manual-te
   app stores is recorded; a lawyer has been consulted on the reverse-engineering
   history, LGPL packaging and codec patents.
 
+Found while checking M5-7 by hand:
+
+- [x] **M5-12 Show the stamp's real colour in the toolbar.** Stamps have fixed artwork
+  colours, but Style still showed the last chosen colour as if it applied. Done when:
+  with the Stamp tool active, or a stamp selected with Select, the toolbar shows that
+  stamp's own colour and the colour choices are disabled with a short reason, also
+  announced to screen readers; size still works; the previous colour returns with the
+  next tool; a UI test covers each.
+
 ## M6 — After first release: HEIF/AVIF, SVG, PDF
 
 - [x] **M6-1 HEIF/AVIF read/write** (was M1-6), including embedding the editable

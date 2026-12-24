@@ -108,6 +108,9 @@ function distanceToSegment(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
 
+/** Badge colours of the stamps in the palette, as the core paints them. */
+export const STAMP_COLORS: Record<string, string> = { 'signal-check': '#147062', 'signal-alert': '#9b490c', 'signal-spark': '#6245aa' };
+
 /** Apply the chosen tool style to an existing annotation. */
 export function restyle(shape: Shape, style: Style): Shape {
   if (shape.kind === 'text') return { ...shape, color: style.color, fontSize: style.width * FONT_SIZE_FACTOR };
