@@ -192,7 +192,7 @@
     context.putImageData(new ImageData(next.pixels,next.width,next.height),0,0); return result;
   }
   async function privacyEdit(rect: [number, number, number, number], operation: 'pixelate' | 'redact') {
-    if (!bridge.desktop || !image || !core || busy || gesture) return;
+    if (!bridge.desktop || !image || image.pdf || !core || busy || gesture) return;
     busy = true; error = '';
     const previous = image.privacyRevision ?? 0;
     let changed = false;
@@ -210,6 +210,7 @@
   }
   /** Resolves true when the open image may be replaced: nothing unsaved, or the person chose Save… (and it saved) or Discard. */
   async function confirmReplace(): Promise<boolean> {
+    finishText(); commit();
     if (!dirty) return true;
     if (prompt) return false;
     const choice = await new Promise<'save' | 'discard' | 'cancel'>(resolve => { prompt = resolve; });
@@ -226,8 +227,6 @@
     if (bridge.desktop) void replaceWith(bridge.openImage);
     else void confirmReplace().then(ok => { if (ok && alive) fileInput.click(); });
   }
-  /** One-based numbers of the PDF pages with unsaved edits. */
-  function annotatedPages() { return [...pdfTrackers].filter(([, page]) => page.dirty).map(([page]) => page + 1).sort((a, b) => a - b); }
   function drawPdfAnnotations(page: number, context: CanvasRenderingContext2D, scale: number) {
     context.save(); context.scale(scale, scale);
     for (const item of core?.pagePaint(page) ?? []) for (const path of item.paths) paint(context, path);
@@ -236,7 +235,7 @@
   async function changePdfPage(page: number) {
     const info = image?.pdf;
     if (!info || !core || busy || gesture || page < 0 || page >= info.pages.length || page === info.page) return;
-    finishText(); busy = true; error = '';
+    finishText(); commit(); busy = true; error = '';
     try {
       const next = await bridge.pdfPage(info, page);
       if (!alive) return;
@@ -282,6 +281,7 @@
   /** Runs a share or save action; true when it ran without failing. */
   async function output(action: (current: LoadedImage, document: string) => Promise<void>): Promise<boolean> {
     if (!image || !core || busy || gesture) return false;
+    finishText(); commit();
     busy = true; error = ''; outputStatus = '';
     try {
       if (!bridge.desktop) throw new Error('Image sharing and saving are available in the desktop app.');
@@ -301,7 +301,7 @@
   function copyImage() { void output(async (image, document) => { await bridge.copyImage(image, document); if (alive) outputStatus = 'Image copied'; }); }
   /** True only when a file was written; a cancelled dialog or a failure is false. Export is not a Save. */
   async function saveImage(saveAs = false, flat = false): Promise<boolean> {
-    if (image?.pdf && !flat) { error = 'PDF saving is not available yet. Use Export flat for a PNG of this page.'; return false; }
+    if (image?.pdf && !flat) { error = 'PDF saving is not available yet. Use Export flat for an image of this annotated page.'; return false; }
     let saved = false;
     await output(async (current, document) => {
       const name = await bridge.saveImage(current, document, saveAs, flat);
@@ -829,7 +829,7 @@
 </script>
 
 <svelte:window ondrop={onDrop} ondragover={(event) => event.preventDefault()} onkeydown={onKey} onkeyup={onKeyUp} onpaste={onPaste} onblur={() => spaceHeld = false} onpointerup={cancelShare} onpointercancel={cancelShare} />
-<main aria-busy={busy} class:mac={mac && bridge.desktop}>
+<main aria-busy={busy} class:mac={mac && bridge.desktop} class:pdf={!!image?.pdf}>
   <header use:titlebarMenus class="titlebar" data-tauri-drag-region>
     {#if bridge.desktop}<CaptureMenu {busy} capture={startCapture} timer={startTimer} settings={() => settingsOpen = true} />{/if}
     <!-- Left: Capture, then history. Open and Paste are in the File menu, the shortcuts and the empty state. -->
@@ -867,7 +867,7 @@
           </button>
         {/each}
       </div>
-      <label class="compact-tools">Tool <select value={privacyMode ?? tool} disabled={!image || busy} onchange={(event) => { const v = event.currentTarget.value; if (v === 'pixelate' || v === 'redact') { if (!gesture) { privacyMode = v; selected = null; } } else chooseTool(v as Tool); }}>{#each TOOLS as t (t.tool)}<option value={t.tool}>{t.label} ({t.key})</option>{/each}{#each PRIVACY_TOOLS as p (p.mode)}<option value={p.mode} disabled={!bridge.desktop || !!image?.pdf}>{p.label} ({p.key})</option>{/each}</select></label>
+      <label class="compact-tools">Tool <select value={privacyMode ?? tool} disabled={!image || busy} onchange={(event) => { const v = event.currentTarget.value; if (v === 'pixelate' || v === 'redact') { if (!gesture && !image?.pdf) { privacyMode = v; selected = null; } } else chooseTool(v as Tool); }}>{#each TOOLS as t (t.tool)}<option value={t.tool}>{t.label} ({t.key})</option>{/each}{#each PRIVACY_TOOLS as p (p.mode)}<option value={p.mode} disabled={!bridge.desktop || !!image?.pdf}>{p.label} ({p.key})</option>{/each}</select></label>
       <StyleControls {style} disabled={!image || busy || !!gesture} change={changeStyle}>
         {#snippet extra()}{#if tool === 'text'}<label class="text-style-choice">Text style <select bind:value={textStyle}><option value="plain">Plain</option><option value="bubble">Speech bubble</option><option value="label">Label on a shape</option></select></label>{/if}{#if tool === 'stamp'}<label class="stamp-choice">Stamp artwork <select bind:value={stamp}><option value="signal-check">Signal check</option><option value="signal-alert">Signal alert</option><option value="signal-spark">Signal spark</option></select></label>{/if}{/snippet}
       </StyleControls>
@@ -889,11 +889,11 @@
     </div>
   </header>
   {#if privacyMode}<p class="privacy-notice">Drag over the area to {privacyMode}. <span>Esc to stop</span></p>{/if}
-  {#if clipped.hidden || clipped.partial}<p aria-live="polite">{clipped.hidden} hidden and {clipped.partial} partly clipped annotations remain editable{image?.pdf ? '. Undo to reveal them.' : ' and in saved files. Expand the canvas or Undo to reveal them.'}</p>{/if}
+  {#if clipped.hidden || clipped.partial}<p aria-live="polite">{clipped.hidden} hidden and {clipped.partial} partly clipped annotations remain editable and in saved files. Expand the canvas or Undo to reveal them.</p>{/if}
   {#if error}<div class="error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label="Dismiss error">×</button></div>{/if}
-  {#if image?.pdf}<p class="privacy-notice">PDF annotations stay in this session. Export flat saves the current page as PNG.</p>{/if}
+  {#if image?.pdf}<p class="privacy-notice">PDF annotations are session-only. Export each page as an image. PDF Save and privacy tools are not available yet.</p>{/if}
   <div class="workspace">
-    {#if image?.pdf}<PdfPages info={image.pdf} {busy} select={changePdfPage} revision={pdfRevision} draw={drawPdfAnnotations} />{/if}
+    {#if image?.pdf}<PdfPages info={image.pdf} busy={busy || !!gesture} select={changePdfPage} revision={pdfRevision} draw={drawPdfAnnotations} />{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (The viewport is focusable for keyboard editing and panning; toolbar buttons provide zoom.) -->
     <div class="viewport" bind:this={stage} role="region" aria-label="Image viewport" aria-describedby="viewport-help annotation-help" tabindex="0" style:cursor={image ? cursor : undefined} onwheel={onWheel} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onlostpointercapture={up} onpointerleave={() => hovering = false} ondblclick={onDoubleClick}>
       {#if image}<canvas bind:this={canvas} aria-label={`${image.name}, ${image.width} by ${image.height} pixels`}></canvas>
@@ -924,7 +924,7 @@
   <footer class="statusbar">
     <span class="file-info" title={image?.name}>{image ? image.name : 'No image open'}</span>
     {#if image}<span class="dimensions">{image.width.toLocaleString()} × {image.height.toLocaleString()} px</span>{/if}
-    <span id="viewport-help" class="visually-hidden">{image ? 'Drag to draw. Privacy tools edit the background and keep session undo. Use Annotations for keyboard creation, selection and resizing; Privacy for numeric regions. Hold Space to pan. Arrow keys move the selection.' : `${mod}O to open, ${mod}V to paste.`}</span>
+    <span id="viewport-help" class="visually-hidden">{image?.pdf ? 'Draw annotations on this PDF page. Use Annotations for keyboard creation, selection and resizing. Hold Space to pan. Arrow keys move the selection. PageUp and PageDown change pages. PDF Save and privacy tools are unavailable.' : image ? 'Drag to draw. Privacy tools edit the background and keep session undo. Use Annotations for keyboard creation, selection and resizing; Privacy for numeric regions. Hold Space to pan. Arrow keys move the selection.' : `${mod}O to open, ${mod}V to paste.`}</span>
     {#if bridge.desktop}<SvgDpiControl disabled={busy} />{/if}
     <button class="notices-link" onclick={() => notices.showModal()}>Third-party notices</button>
     <div class="zoom-actions" aria-label="Zoom controls">
@@ -940,7 +940,7 @@
     <pre>{fontLicense}</pre>
     <form method="dialog"><button>Close notices</button></form>
   </dialog>
-  {#if prompt}<UnsavedPrompt choose={prompt} pdfPages={image?.pdf ? annotatedPages() : undefined} />{/if}
+  {#if prompt}<UnsavedPrompt choose={prompt} pdf={!!image?.pdf} />{/if}
   {#if settingsOpen}<SettingsPanel close={() => settingsOpen = false} changed={preferencesChanged} />{/if}
   <input class="file-input" bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/tiff,image/bmp,image/gif" aria-label="Choose an image" onchange={() => { const file = fileInput.files?.[0]; if (file) void load(() => bridge.browserImage(file, file.name)); fileInput.value = ''; }} />
 </main>
@@ -956,6 +956,7 @@
   .shape-menu summary.active { color: var(--accent); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
   .shape-list { position: absolute; top: 100%; left: 0; z-index: 6; display: flex; gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
   @media (max-width: 960px) { .tools .shape-tool { display: none; } .shape-menu { display: block; } }
+  @media (max-width: 960px) { main.pdf .tools { gap: 2px; } main.pdf .tools .tool { width: 30px; } }
   @media (max-width: 720px) { .tools { display: none; } .compact-tools { display: flex; gap: .3rem; align-items: center; } }
   .more-actions { position: relative; }
   .more-actions > summary { cursor: pointer; padding: .5rem; list-style: none; font-size: 18px; line-height: 1; }

@@ -31,7 +31,7 @@ that has since been replaced. Failed opens retain the previous document. Limits:
 The native `scribblecap-pdf` crate uses `pdfium-render` 0.9.7 (MIT OR Apache-2.0),
 with thread-safe bindings and the 8179 API surface. Rendering is serialized; core
 and core-wasm remain free of PDF and OS dependencies. SCIM v2 flag 2 identifies
-a read-only PDF page; source PDF bytes never cross IPC.
+a PDF page; source PDF bytes never cross IPC.
 
 The installer pins PDFium chromium/8206 archive SHA-256 digests for macOS arm64/x64,
 Windows x64 and Linux x64. It bundles the BSD-3-Clause licence and supplied third-party
@@ -72,9 +72,7 @@ Page documents and history remain in a single core WASM session. Switching pages
 retains vectors/history without caching every full-page bitmap. Opening another
 file resets the page session. Dirty state includes edits on every visited page, so
 Open/Paste/capture and Quit still show the unsaved-work prompt after navigating away
-from an edited page. For a PDF the prompt names the edited pages and offers only
-Cancel and Discard, because there is no PDF save yet. Undo/redo applies to the
-current page and preserves other pages.
+from an edited page. Undo/redo applies to the current page and preserves other pages.
 
 The core protocol adds `selectPage` (page index and canvas) and `pageDocuments`
 (validated per-page documents for later saves). These are UI-free session operations;
@@ -88,3 +86,21 @@ operations are reserved for their own milestones.
 - [ ] Navigate away from a dirty page, then Open/Paste/capture or Quit. Verify the
   unsaved-work prompt still appears; cancelling preserves every page's edits.
 - [ ] Replace the PDF with an image or another PDF; old page state must not return.
+
+### Pending edits and discarding a PDF session
+
+Text and pending keyboard nudges are committed before changing pages, undoing,
+exporting, or asking to replace the document. Navigation controls are disabled during a
+pointer gesture. Copy/export continue to render the current page through the
+existing output path; exporting does not mark all PDF pages saved.
+
+PDF Save remains M6-5. A dirty PDF's discard prompt offers Cancel and Discard,
+explains that annotations on all pages will be lost, and does not offer the
+unavailable Save action. Cancel is focused by default. The session-only note and
+viewport keyboard help explain the limits. Privacy tools remain disabled until
+real PDF content redaction is available in M6-6.
+
+Manual checks pending: navigate while typing/nudging or dragging; copy/export
+unfinished text; cancel Open/Paste/capture/Quit from a different dirty page;
+check the PDF toolbar with Stamp selected and More open at 800 × 560 and 1100 px.
+The merged page-session protocol and annotated sidebar thumbnails are unchanged.

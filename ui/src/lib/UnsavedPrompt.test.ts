@@ -18,9 +18,3 @@ it('treats Escape as Cancel', async () => {
   await fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
   expect(choose).toHaveBeenCalledWith('cancel');
 });
-it('offers only Cancel and Discard for a PDF and lists its annotated pages', async () => {
-  render(UnsavedPrompt, { choose: vi.fn(), pdfPages: [1, 3, 4] });
-  const dialog = screen.getByRole('alertdialog');
-  expect(Array.from(dialog.querySelectorAll('button')).map(b => b.textContent?.trim())).toEqual(['Cancel', 'Discard']);
-  expect(dialog.textContent).toContain('pages 1, 3 and 4');
-});

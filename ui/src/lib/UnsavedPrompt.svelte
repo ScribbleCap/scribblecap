@@ -1,12 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  /** `pdfPages`: one-based edited pages of an open PDF, which cannot be saved yet, so Save… is not offered. */
-  let { choose, pdfPages }: { choose: (choice: 'save' | 'discard' | 'cancel') => void; pdfPages?: number[] } = $props();
-  const pageList = $derived(pdfPages && `${pdfPages.length === 1 ? 'page' : 'pages'} ${new Intl.ListFormat('en-GB').format(pdfPages.map(String))}`);
+  let { choose, pdf = false }: { pdf?: boolean; choose: (choice: 'save' | 'discard' | 'cancel') => void } = $props();
   import { trapTab } from './focus-trap';
-  let first = $state<HTMLButtonElement>();
+  let first: HTMLButtonElement;
   let dialog: HTMLDivElement;
-  onMount(() => first?.focus());
+  onMount(() => (pdf ? first : dialog.querySelector<HTMLButtonElement>('button'))?.focus());
   function onKey(event: KeyboardEvent) {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); choose('cancel'); }
     else trapTab(event, dialog);
@@ -14,22 +12,13 @@
 </script>
 <div class="scrim">
   <div class="prompt" bind:this={dialog} role="alertdialog" aria-modal="true" aria-labelledby="unsaved-title" aria-describedby="unsaved-text" tabindex="-1" onkeydown={onKey}>
-    {#if pdfPages}
-      <h2 id="unsaved-title">Discard your PDF annotations?</h2>
-      <p id="unsaved-text">Annotations on {pageList} will be lost if you continue. PDF saving is not available yet; to keep a copy, cancel and use Export flat on each page.</p>
-      <div class="row">
-        <button class="primary" bind:this={first} onclick={() => choose('cancel')}>Cancel</button>
-        <button onclick={() => choose('discard')}>Discard</button>
-      </div>
-    {:else}
-      <h2 id="unsaved-title">Save your changes?</h2>
-      <p id="unsaved-text">This image has unsaved changes. They will be lost if you continue without saving.</p>
-      <div class="row">
-        <button class="primary" bind:this={first} onclick={() => choose('save')}>Save…</button>
-        <button onclick={() => choose('discard')}>Discard</button>
-        <button onclick={() => choose('cancel')}>Cancel</button>
-      </div>
-    {/if}
+    <h2 id="unsaved-title">{pdf ? 'Discard PDF annotations?' : 'Save your changes?'}</h2>
+    <p id="unsaved-text">{pdf ? 'Annotations on all PDF pages will be lost. Cancel to export annotated pages as images; PDF saving is not available yet.' : 'This image has unsaved changes. They will be lost if you continue without saving.'}</p>
+    <div class="row">
+      {#if !pdf}<button class="primary" onclick={() => choose('save')}>Save…</button>{/if}
+      <button onclick={() => choose('discard')}>Discard</button>
+      <button bind:this={first} onclick={() => choose('cancel')}>Cancel</button>
+    </div>
   </div>
 </div>
 <style>
