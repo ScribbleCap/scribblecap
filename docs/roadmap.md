@@ -202,6 +202,15 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   Implemented with a flat temporary PNG and native completion/cancellation cleanup.
   Windows uses its HWND-positioned panel. Desktop verification is
   pending; see [app-shell.md](app-shell.md#system-share-m5-5).
+- [ ] **M5-6 Look-alike review** (before the first release): check that nothing in
+  ScribbleCap copies Skitch's distinctive interface. Compare arrow styling, toolbar
+  icons, stamps, typography, colour combinations and the overall editor appearance, in
+  the app, the website and its browser demo. Start with the arrow: `arrow_outline` in
+  `crates/core/src/geometry/arrow.rs` follows proportions measured from Skitch, and the
+  browser demo draws the same shape. Done when: each area is recorded in
+  [assets/README.md](../assets/README.md) as original, common practice or changed, with
+  screenshots in the PR; the arrow has its own proportions and new golden files; anything
+  too close is redesigned. This is a design check, not legal clearance.
 
 ## M6 — After first release: HEIF/AVIF, SVG, PDF
 

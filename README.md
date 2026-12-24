@@ -111,8 +111,9 @@ Skitch made "draw an arrow on a screenshot and send it" effortless, but it's no 
 developed and never ran on Linux or Windows. ScribbleCap aims to be that tool for every
 desktop, open source.
 
-ScribbleCap is an independent project. It is not affiliated with Evernote or Skitch,
-and contains no Skitch code or artwork.
+ScribbleCap is an independent open-source project. It is not affiliated with, endorsed
+by, or sponsored by Evernote, the company behind Skitch, and contains no Skitch code or
+artwork. Evernote and Skitch are trademarks of their respective owners.
 
 ## Built with
 
