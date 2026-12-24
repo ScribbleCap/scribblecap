@@ -228,6 +228,35 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   Implemented; see [editor-tools.md](editor-tools.md#destructive-privacy-m2-8). Checks in
   the desktop app on each OS remain pending.
 
+Release safeguards from the 2026-12-24 IP and compliance audit. Start these after the
+basic pending work above (manual desktop checks in [manual-testing.md](manual-testing.md)).
+
+- [ ] **M5-8 Independent arrow and stroke smoothing** (before the first release).
+  Replace `arrow_outline`, the freehand point filter and any curve-fit tuning values
+  that came from the reverse-engineering findings. The author, human or AI session,
+  must not have read the findings, `re-work/` or the code being replaced; they work
+  from a short behaviour brief. Arrow: a plain, common arrow drawn to any length and
+  width. Smoothing: a published algorithm with its source cited and values chosen by
+  our own testing. Done when: the app and the website demo use the new shapes; design
+  sources are recorded in [assets/README.md](../assets/README.md); golden files are
+  regenerated and reviewed; strokes look smooth without lagging or missing the pointer;
+  existing files still open.
+- [ ] **M5-9 Third-party notices in installers** (before the first release). Generate
+  the licence list from the resolved Rust and npm packages, PDFium, libheif, aom and
+  fonts. Done when: every installer contains the required licence texts, copyright
+  notices and libheif source information; replacing libheif is documented and tried on
+  each OS; the app's Third-party notices shows the full list; the release fails if a
+  notice is missing.
+- [ ] **M5-10 Accurate public claims and clean-room rules** (before the first release).
+  Done when: redaction, privacy, "no Skitch code" and format statements in the README
+  and on the website match what is implemented and tested; the rules in `AGENTS.md`
+  and `CONTRIBUTING.md` no longer allow constants or formulas from decompiled code and
+  no longer link to the unpublished findings file.
+- [ ] **M5-11 Name and legal check** (before the first release). Done when: a basic
+  search for "ScribbleCap" and the icon in the target countries' trademark registers and
+  app stores is recorded; a lawyer has been consulted on the reverse-engineering
+  history, LGPL packaging and codec patents.
+
 ## M6 — After first release: HEIF/AVIF, SVG, PDF
 
 - [x] **M6-1 HEIF/AVIF read/write** (was M1-6), including embedding the editable
