@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "shell_transform_image",
     "shell_privacy_image",
     "shell_restore_privacy",
+    "shell_older_copies",
     "shell_save_image",
     "shell_drag_image",
     "shell_begin_drag",

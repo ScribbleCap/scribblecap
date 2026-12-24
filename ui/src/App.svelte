@@ -414,7 +414,7 @@
         ? 'Undo restored earlier background pixels. Save/export/copy include them; redo the privacy edit before sharing the cleaned version.'
         : `${direction === 'undo' ? 'Undid' : 'Redid'} edit. ${items.length} annotations`;
       if (!items.some(item => item.id === selected)) selected = null;
-      if (backgroundChanged) { if (direction === 'undo') olderCopies = []; else await findOlderCopies(); }
+      if (backgroundChanged) await findOlderCopies();
     } catch (cause) {
       if (backgroundChanged && bridge.desktop) await bridge.restorePrivacy(previousRevision).catch(report);
       if (changed) { const rolledBack = direction === 'undo' ? core.redo() : core.undo(); ({ canUndo,canRedo } = rolledBack); }

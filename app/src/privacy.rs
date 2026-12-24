@@ -6,7 +6,7 @@ use scribblecap_core::{
 };
 use scribblecap_formats::{EditableDocument, RasterFormat, RasterImage, ResourceData};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -26,13 +26,21 @@ struct History {
     /// Files this picture was opened from, saved or exported to in this session,
     /// with the background revision each one holds.
     files: BTreeMap<PathBuf, u32>,
+    /// Revisions made by a privacy edit, on the current undo/redo path.
+    edits: BTreeSet<u32>,
 }
 impl History {
-    /// Files that still hold an earlier background, such as the unredacted original.
+    /// Files written before a privacy edit that is still in effect, such as the
+    /// unredacted original. Canvas changes and undone edits do not count.
     fn older_copies(&self) -> Vec<String> {
         self.files
             .iter()
-            .filter(|(path, revision)| **revision != self.current && path.exists())
+            .filter(|(path, revision)| {
+                self.edits
+                    .iter()
+                    .any(|edit| *revision < edit && *edit <= self.current)
+                    && path.exists()
+            })
             .map(|(path, _)| path.display().to_string())
             .collect()
     }
@@ -263,7 +271,9 @@ fn apply_with_budget(
         source: preview,
         editable,
     };
-    record(history, session, source, metadata.name, snapshot, budget)
+    let packet = record(history, session, source, metadata.name, snapshot, budget)?;
+    history.edits.insert(history.current);
+    Ok(packet)
 }
 
 fn record(
@@ -309,6 +319,9 @@ fn record(
     }
     *session = snapshot.session();
     history.snapshots.insert(revision, snapshot);
+    // A new revision replaces the redo path, so its edits are no longer in effect.
+    let base = history.current;
+    history.edits.retain(|edit| *edit <= base);
     history.current = revision;
     history.next = revision;
     Ok(packet)
@@ -743,6 +756,59 @@ mod tests {
         apply(&mut history, &mut session, current, metadata(1, "redact")).unwrap();
         std::fs::remove_file(&clean).unwrap();
         assert_eq!(history.older_copies(), [original.display().to_string()]);
+    }
+    #[test]
+    fn undo_keeps_naming_files_that_predate_a_privacy_edit_still_in_effect() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = directory.path().join("capture.png");
+        let clean = directory.path().join("clean.png");
+        std::fs::write(&original, b"original").unwrap();
+        std::fs::write(&clean, b"clean").unwrap();
+        let listed = |history: &History| history.older_copies();
+        let original_only = [original.display().to_string()];
+        let mut history = History::default();
+        let mut session = crate::shell::Session::default();
+        history.files.insert(original.clone(), 0);
+        apply(&mut history, &mut session, source(), metadata(0, "redact")).unwrap();
+        history.files.insert(clean.clone(), 1);
+        let first = history.snapshots[&1].source.clone();
+        apply(&mut history, &mut session, first, metadata(1, "redact")).unwrap();
+        assert_eq!(listed(&history).len(), 2);
+        // Undoing the second edit: the original still shows what the first one hid.
+        restore(&mut history, &mut session, 1).unwrap();
+        assert_eq!(listed(&history), original_only);
+        // Nothing is hidden any more, so the cleaned file is not an older copy either.
+        restore(&mut history, &mut session, 0).unwrap();
+        assert!(listed(&history).is_empty());
+        restore(&mut history, &mut session, 1).unwrap();
+        assert_eq!(listed(&history), original_only);
+    }
+    #[test]
+    fn a_canvas_change_alone_makes_no_older_copies() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = directory.path().join("capture.png");
+        std::fs::write(&original, b"original").unwrap();
+        let mut history = History::default();
+        let mut session = crate::shell::Session::default();
+        history.files.insert(original, 0);
+        // An undone redaction followed by a canvas change hides nothing.
+        apply(&mut history, &mut session, source(), metadata(0, "redact")).unwrap();
+        restore(&mut history, &mut session, 0).unwrap();
+        let cropped = Snapshot {
+            name: "secret.png".into(),
+            source: source(),
+            editable: None,
+        };
+        record(
+            &mut history,
+            &mut session,
+            source(),
+            "secret.png".into(),
+            cropped,
+            MAX_HISTORY_BYTES,
+        )
+        .unwrap();
+        assert!(history.older_copies().is_empty());
     }
     /// Same picture outside `SECRET`; different pixels inside it.
     const SECRET: [u32; 4] = [16, 8, 48, 24];

@@ -18,6 +18,7 @@
     "allow-shell-transform-image",
     "allow-shell-privacy-image",
     "allow-shell-restore-privacy",
+    "allow-shell-older-copies",
     "allow-shell-save-image",
     "allow-shell-drag-image",
     "allow-shell-begin-drag",

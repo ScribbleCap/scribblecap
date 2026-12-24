@@ -427,9 +427,11 @@ describe('annotation tools', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Apply privacy edit' }));
     await screen.findByText(notice);
     await waitFor(() => expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(false));
+    vi.mocked(bridge.olderCopies).mockResolvedValue([]);
     await fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(screen.queryByText(notice)).toBeNull());
     await waitFor(() => expect((screen.getByRole('button', { name: 'Redo' }) as HTMLButtonElement).disabled).toBe(false));
+    vi.mocked(bridge.olderCopies).mockResolvedValue(['/shots/capture.png']);
     await fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
     await screen.findByText(notice);
     vi.mocked(bridge.olderCopies).mockResolvedValue([]);
@@ -437,6 +439,23 @@ describe('annotation tools', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: 'Save image' }) as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(screen.getByRole('button', { name: 'Save image' }));
     await waitFor(() => expect(screen.queryByText(notice)).toBeNull());
+  });
+  it('keeps naming those files when only the second of two redactions is undone', async () => {
+    await openBig();
+    const large = { name: 'test.png', width: 400, height: 200, pixels: new Uint8ClampedArray(400*200*4) };
+    vi.mocked(bridge.privacyImage).mockResolvedValueOnce({ ...large, privacyRevision: 1 }).mockResolvedValueOnce({ ...large, privacyRevision: 2 });
+    vi.mocked(bridge.restorePrivacy).mockImplementation(async revision => ({ ...large, privacyRevision: revision }));
+    vi.mocked(bridge.olderCopies).mockResolvedValue(['/shots/capture.png']);
+    const idle = () => waitFor(() => expect(document.querySelector('main')?.getAttribute('aria-busy')).toBe('false'));
+    for (const edits of [1, 2]) {
+      await fireEvent.click(screen.getByRole('button', { name: 'Apply privacy edit' }));
+      await waitFor(() => expect(bridge.privacyImage).toHaveBeenCalledTimes(edits));
+      await idle();
+    }
+    await fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(bridge.restorePrivacy).toHaveBeenCalledWith(1));
+    await idle();
+    expect(screen.getByText(/still in \/shots\/capture\.png/)).toBeTruthy();
   });
   it('warns once per picture that a covering mark can be moved in a saved file, not for an arrow', async () => {
     await openBig();
