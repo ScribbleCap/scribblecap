@@ -534,6 +534,20 @@ pub async fn shell_save_image(
     .map_err(|e| format!("Image saving stopped: {e}"))?
 }
 
+/// The editable PNG that a drag-out hands to the other app.
+pub(crate) fn drag_png(
+    image: RasterImage,
+    document: &str,
+    imported: Option<&EditableDocument>,
+) -> Result<Vec<u8>, String> {
+    let prepared = prepare(image, document, imported, true)?;
+    encode(
+        &prepared.preview,
+        RasterFormat::Png,
+        prepared.editable.as_ref(),
+    )
+}
+
 #[tauri::command]
 pub async fn shell_drag_image(
     app: AppHandle,
@@ -552,12 +566,7 @@ pub async fn shell_drag_image(
                 "The editable preview changed. Reopen the original before sharing.".to_string(),
             );
         }
-        let prepared = prepare(image, &document, session.editable.as_ref(), true)?;
-        let bytes = encode(
-            &prepared.preview,
-            RasterFormat::Png,
-            prepared.editable.as_ref(),
-        )?;
+        let bytes = drag_png(image, &document, session.editable.as_ref())?;
         let directory = tempfile::Builder::new()
             .prefix("scribblecap-share-")
             .tempdir()

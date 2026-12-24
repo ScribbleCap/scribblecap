@@ -869,10 +869,16 @@ mod tests {
         restore(&mut history, &mut session, 0).unwrap();
         restore(&mut history, &mut session, 1).unwrap();
         let shown = history.snapshots[&1].source.clone();
+        let dragged =
+            crate::output::drag_png(shown.clone(), &annotations(), session.editable.as_ref())
+                .unwrap();
         let output =
             crate::output::prepare(shown, &annotations(), session.editable.as_ref(), true).unwrap();
         let editable = output.editable.unwrap();
-        let mut files = vec![("clipboard".into(), output.preview.pixels().to_vec())];
+        let mut files = vec![
+            ("clipboard".into(), output.preview.pixels().to_vec()),
+            ("drag-out".into(), dragged),
+        ];
         for format in [RasterFormat::Png, RasterFormat::Jpeg, RasterFormat::WebP] {
             files.push((
                 format!("editable {format:?}"),
