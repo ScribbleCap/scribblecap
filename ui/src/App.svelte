@@ -21,7 +21,7 @@
   import { loadCore, type Box, type Core, type Pt, type Shape, type TextStyle, type WirePath } from './lib/core';
   import type { LoadedImage } from './lib/image-packet';
   import * as settings from './lib/settings';
-  import { create, createText, dragHandle, handles, topmostAt, translate, DEFAULT_STYLE, restyle, resizeShape, boxFrom, TOOL_KEYS, type Handle, type Tool } from './lib/shapes';
+  import { create, createText, dragHandle, handles, topmostAt, translate, DEFAULT_STYLE, restyle, STAMP_COLORS, resizeShape, boxFrom, TOOL_KEYS, type Handle, type Tool } from './lib/shapes';
   import { fitViewport, actualSize, zoomAt, panBy, MAX_ZOOM, MIN_ZOOM, type Viewport, type Size } from './lib/viewport';
 
   /** `box`: the core-measured area of a text element, for hit testing and its handle. */
@@ -110,6 +110,13 @@
   }
   let toolDefaults = { ...DEFAULT_STYLE };
   let stamp = $state('signal-check');
+  /** A stamp's own colour while Stamp is the tool or Select has a stamp selected. */
+  const stampColor = $derived.by(() => {
+    if (privacyMode) return undefined;
+    if (tool === 'stamp') return STAMP_COLORS[stamp];
+    const item = tool === 'select' ? items.find(item => item.id === selected) : undefined;
+    return item?.shape.kind === 'stamp' ? item.paths[0]?.fill : undefined;
+  });
   let textStyle = $state<TextStyle>('plain');
   /** The text element being typed into, and whether this edit created it. */
   let editing = $state.raw<{ id: string; created: boolean } | null>(null);
@@ -885,7 +892,7 @@
         {/each}
       </div>
       <label class="compact-tools">Tool <select value={privacyMode ?? tool} disabled={!image || busy} onchange={(event) => { const v = event.currentTarget.value; if (v === 'pixelate' || v === 'redact') { if (!gesture && !image?.pdf) { privacyMode = v; selected = null; } } else chooseTool(v as Tool); }}>{#each TOOLS as t (t.tool)}<option value={t.tool}>{t.label} ({t.key})</option>{/each}{#each PRIVACY_TOOLS as p (p.mode)}<option value={p.mode} disabled={!bridge.desktop || !!image?.pdf}>{p.label} ({p.key})</option>{/each}</select></label>
-      <StyleControls {style} disabled={!image || busy || !!gesture} change={changeStyle}>
+      <StyleControls {style} fixedColor={stampColor} disabled={!image || busy || !!gesture} change={changeStyle}>
         {#snippet extra()}{#if tool === 'text'}<label class="text-style-choice">Text style <select bind:value={textStyle}><option value="plain">Plain</option><option value="bubble">Speech bubble</option><option value="label">Label on a shape</option></select></label>{/if}{#if tool === 'stamp'}<label class="stamp-choice">Stamp artwork <select bind:value={stamp}><option value="signal-check">Signal check</option><option value="signal-alert">Signal alert</option><option value="signal-spark">Signal spark</option></select></label>{/if}{/snippet}
       </StyleControls>
       <details class="more-actions">

@@ -113,7 +113,7 @@ Marker or highlighter stroke.
 |---|---|---|---|
 | `origin` | Point | ✓ | Top-left of the text box. |
 | `text` | string | ✓ | The text; `\n` separates lines. |
-| `style` | string | | `"plain"` (default, outlined text), `"bubble"` (speech bubble) or `"label"` (attached to another element). |
+| `style` | string | | `"plain"` (default, text alone; versions before the first release drew an outline), `"bubble"` (speech bubble) or `"label"` (attached to another element). |
 | `color` | Colour | ✓ | Text colour. |
 | `fontSize` | number | ✓ | Font size. |
 | `font` | string | | Font family. Absent = the app's default sans-serif. |

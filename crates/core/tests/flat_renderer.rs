@@ -536,7 +536,7 @@ fn unrepresentable_geometry_returns_an_error() {
 
 #[test]
 fn label_text_renders_like_plain_text() {
-    // Labels share the plain outline style and render at their
+    // Labels look the same as plain text and render at their
     // stored origin; the attachment does not move or restyle them on export.
     let render_one = |style, attached_to| {
         let mut document = doc(vec![Shape::Rectangle(Rectangle {

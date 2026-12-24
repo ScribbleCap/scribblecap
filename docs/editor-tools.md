@@ -20,7 +20,7 @@ While typing, tool keys, Delete and the undo shortcuts edit the text, not the ca
 
 The Text style choice in Colour and size picks the style for new text:
 
-- **Plain**: outlined text (the default; `style` is omitted from the file).
+- **Plain**: text with no outline (the default; `style` is omitted from the file).
 - **Speech bubble**: text in a filled bubble with a pointer.
 - **Label on a shape**: click a shape (not text) to attach the label to it. The label
   moves with the shape when it is dragged or nudged and is deleted with it. Clicking
@@ -81,7 +81,9 @@ Style offers eight presets, a custom RGB colour and base widths 2, 4, 6, 10 and
 16 px. `[` / `]` decrease/increase the width. Arrow width is twice the base;
 highlighter width is four times it; stamp/step diameter is eight times it.
 Changing a style updates the selected annotation with an undo step and sets the
-style for new annotations. Stamps have fixed artwork colours and accept size edits.
+style for new annotations. Stamps have fixed artwork colours and accept size edits:
+while Stamp is the tool, or Select has a stamp selected, Style shows the stamp's own
+colour and disables the colour choices. The chosen colour returns with the next tool.
 
 Every tool has a unique key: V select, A arrow, L line, R rectangle, U rounded
 rectangle, O ellipse, T text, M marker, H highlighter, P pixelate, X redact, S stamp, N step.

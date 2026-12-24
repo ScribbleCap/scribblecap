@@ -56,20 +56,21 @@ circle diameter. Icons and tails are paths, with no font or external artwork.
 
 Text and step numbers use bundled Noto Sans Regular, shaped with rustybuzz and
 converted to shared paths. `geometry::layout_text` exposes the undecorated glyph
-path and logical width/height; `geometry::shape_paths` adds plain outlines, speech
-bubbles or label outlines. Unknown font families deterministically fall back to
+path and logical width/height; `geometry::shape_paths` paints it and adds the speech
+bubble. Unknown font families deterministically fall back to
 Noto Sans. Missing glyphs return an error naming the element; no partial export
 is returned. The bundled font covers Latin, Greek and Cyrillic, not all Unicode.
 
 Origin is the ascender box's top-left. Newlines preserve empty lines; CRLF and CR
 normalize to LF, tabs to four spaces. Line spacing uses the bundled font metrics.
 Unicode word wrapping falls back to whole graphemes for long words. A single
-oversized grapheme can overflow wrapWidth; glyph ink and outlines can extend past
+oversized grapheme can overflow wrapWidth; glyph ink can extend past
 the logical box. Center/right alignment uses wrapWidth or the widest line.
 Text blocks are limited to 16 KiB before/after normalization, and wrapping to a
 million measured bytes per paragraph. Excessive layout returns an error.
 
-Plain/label outlines contrast with the glyph color and use 0.28 × font size.
+Plain text and labels are painted in the text color alone, with no outline. On a busy
+or similar-colored background, a speech bubble keeps text readable.
 Labels render at their stored origin; attachment is an editor relationship.
 Bubbles have contrasting rounded backgrounds, padding and radius 0.3 × font size,
 and a bottom-left pointer. Steps fit and center contrasting digits within their

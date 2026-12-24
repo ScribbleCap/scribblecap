@@ -287,6 +287,39 @@ describe('annotation tools', () => {
     const doc = JSON.parse(vi.mocked(bridge.copyImage).mock.calls.at(-1)![1]);
     expect(doc.elements[0].stamp).toBe('signal-check');
   });
+  it('locks colour for stamps, shows their own colour and restores the chosen one', async () => {
+    await openBig();
+    const preset = () => screen.getByRole('button', { name: 'Colour #007aff' }) as HTMLButtonElement;
+    const shown = () => document.querySelector<HTMLElement>('.style-controls summary .swatch')!.style.background;
+    const reason = 'Stamps have fixed colours. Size still applies.';
+    await fireEvent.click(preset());
+    expect(shown()).toBe('rgb(0, 122, 255)');
+    await fireEvent.keyDown(window, { key: 's' });
+    expect(preset().matches(':disabled')).toBe(true);
+    expect(screen.getByLabelText('Custom colour').matches(':disabled')).toBe(true);
+    expect(screen.getByRole('group', { name: 'Annotation colour' }).getAttribute('aria-describedby')).toBe(screen.getByText(reason).id);
+    expect(screen.getByLabelText('Colour fixed for stamps, size 6 px')).toBeTruthy();
+    // The toolbar shows the colour the core really paints for each artwork.
+    for (const artwork of ['signal-check', 'signal-alert', 'signal-spark']) {
+      await fireEvent.change(screen.getByLabelText('Stamp artwork'), { target: { value: artwork } });
+      const beforePlacing = shown();
+      await fireEvent.click(screen.getByRole('button', { name: 'Add annotation' }));
+      await fireEvent.keyDown(window, { key: 'v' });
+      expect(shown()).toBe(beforePlacing);
+      expect(preset().matches(':disabled')).toBe(true);
+      await fireEvent.keyDown(window, { key: 's' });
+    }
+    await fireEvent.change(screen.getByLabelText('Stroke size'), { target: { value: '10' } });
+    await fireEvent.keyDown(window, { key: 'r' });
+    expect(preset().matches(':disabled')).toBe(false);
+    expect(screen.queryByText(reason)).toBeNull();
+    expect(shown()).toBe('rgb(0, 122, 255)');
+    await fireEvent.click(screen.getByRole('button', { name: 'Add annotation' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy image' }));
+    const doc = JSON.parse(vi.mocked(bridge.copyImage).mock.calls.at(-1)![1]);
+    expect(doc.elements[2]).toMatchObject({ kind: 'stamp', stamp: 'signal-spark', diameter: 80 });
+    expect(doc.elements[3]).toMatchObject({ kind: 'rectangle', stroke: '#007AFFFF', width: 10 });
+  });
   const textDoc = async () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Copy image' }));
     return JSON.parse(vi.mocked(bridge.copyImage).mock.calls.at(-1)![1]);
