@@ -15,12 +15,12 @@ when focus is in the viewport. Only the selected page and nearby thumbnails rend
 so a 100-page document does not allocate 100 page-sized bitmaps. Existing standard
 annotations are displayed by PDFium as page content for now.
 
-M6-4 adds drawing tools, text, stamps, styles and selection on each page.
-Annotations and undo/redo remain independent when navigating pages. Raster canvas
-transforms and content privacy edits remain disabled for PDFs. Copy, Share, drag-out and Export flat produce the current
-page as an image. Save remains disabled until standard PDF saving in M6-5; Export flat produces a PNG of the current annotated page.
+Drawing tools, text, stamps, styles and selection work on each page (M6-4, below).
+Raster canvas transforms and content privacy edits remain disabled for PDFs. Copy,
+Share, drag-out and Export flat produce the current annotated page as an image. Save
+remains disabled until standard PDF saving in M6-5.
 Page previews render at two pixels per PDF point, up to 4096 pixels wide; zoom
-scales this preview. Per-page editing and native PDF saves are later milestones.
+scales this preview.
 
 The native source PDF stays in Rust. A session token rejects results from a PDF
 that has since been replaced. Failed opens retain the previous document. Limits:
@@ -31,7 +31,7 @@ that has since been replaced. Failed opens retain the previous document. Limits:
 The native `scribblecap-pdf` crate uses `pdfium-render` 0.9.7 (MIT OR Apache-2.0),
 with thread-safe bindings and the 8179 API surface. Rendering is serialized; core
 and core-wasm remain free of PDF and OS dependencies. SCIM v2 flag 2 identifies
-a read-only PDF page; source PDF bytes never cross IPC.
+a PDF page; source PDF bytes never cross IPC.
 
 The installer pins PDFium chromium/8206 archive SHA-256 digests for macOS arm64/x64,
 Windows x64 and Linux x64. It bundles the BSD-3-Clause licence and supplied third-party
@@ -56,12 +56,12 @@ source resource or the absolute development override, never the working director
   all pages into full-resolution bitmap memory.
 - [ ] Desktop: corrupt, password-protected and oversized PDF failures preserve the
   previous document. Opening an image or capture clears PDF navigation.
-- [ ] Desktop: Copy/Export/drag-out show only the current page; drawing, privacy,
-  canvas transforms and Save remain disabled in viewing mode.
+- [ ] Desktop: Copy/Export/drag-out show only the current page; privacy, canvas
+  transforms and Save remain disabled.
 
 ## Next milestones
 
-M6-4 adds per-page tool state and session undo. M6-5 adds standard annotations with
+M6-5 adds standard annotations with
 appearance streams and an embedded editable document, preserving original bytes via
 incremental updates. M6-6 must remove actual content and historical copies of secrets;
 M6-7 imports supported standard annotations from other applications.
@@ -89,8 +89,8 @@ operations are reserved for their own milestones.
 
 ### Pending edits and discarding a PDF session
 
-Text and pending keyboard nudges are committed before changing pages, exporting,
-or asking to replace the document. Navigation controls are disabled during a
+Text and pending keyboard nudges are committed before changing pages, undoing,
+exporting, or asking to replace the document. Navigation controls are disabled during a
 pointer gesture. Copy/export continue to render the current page through the
 existing output path; exporting does not mark all PDF pages saved.
 

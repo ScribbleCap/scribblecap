@@ -1209,3 +1209,44 @@ describe('per-page PDF editing', () => {
     expect(screen.queryByLabelText('PDF pages')).toBeNull();
   });
 });
+
+describe('uncommitted nudges and per-page clipping', () => {
+  async function openAnnotated(loaded: LoadedImage) {
+    vi.mocked(bridge.openImage).mockResolvedValue(loaded);
+    render(App);
+    await fireEvent.click(screen.getByRole('button',{name:'Open an image'}));
+    await waitFor(() => expect(screen.getByLabelText(`${loaded.name}, 2 by 1 pixels`)).toBeTruthy());
+    await fireEvent.keyDown(window,{key:'a'});
+    screen.getByLabelText('More: canvas, annotations and privacy').closest('details')!.open = true;
+    screen.getByText('Annotations (0)').closest('details')!.open = true;
+    await fireEvent.click(screen.getByRole('button',{name:'Add annotation'}));
+    expect(screen.getByText('Annotations (1)')).toBeTruthy();
+    return screen.getByLabelText('Image viewport');
+  }
+
+  it('still asks before replacing annotated work after undoing a nudge that is held down', async () => {
+    const viewport = await openAnnotated(image());
+    await fireEvent.keyDown(viewport,{key:'ArrowRight'});
+    await fireEvent.keyDown(window,{key:'z',ctrlKey:true});
+    expect(screen.getByText('Annotations (1)')).toBeTruthy();
+    await fireEvent.keyDown(window,{key:'o',ctrlKey:true});
+    await fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Cancel'}));
+    expect(bridge.openImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the clipping notice only on the PDF page it belongs to', async () => {
+    const info = {token:9,name:'notes.pdf',page:0,pages:[{width:2,height:1},{width:2,height:1}]};
+    vi.mocked(bridge.pdfPage).mockImplementation(async (_info,page) => ({...image('notes.pdf'),pdf:{...info,page}}));
+    const onPage = (page: string) => waitFor(() => expect((screen.getByLabelText('PDF page number') as HTMLInputElement).value).toBe(page));
+    const viewport = await openAnnotated({...image('notes.pdf'),pdf:info});
+    await fireEvent.keyDown(viewport,{key:'ArrowRight',shiftKey:true});
+    await fireEvent.keyUp(viewport,{key:'ArrowRight',shiftKey:true});
+    expect(screen.getByText(/1 hidden and 0 partly clipped/)).toBeTruthy();
+    await fireEvent.keyDown(viewport,{key:'PageDown'});
+    await onPage('2');
+    expect(screen.queryByText(/partly clipped annotations/)).toBeNull();
+    await fireEvent.keyDown(viewport,{key:'PageUp'});
+    await onPage('1');
+    expect(screen.getByText(/1 hidden and 0 partly clipped/)).toBeTruthy();
+  });
+});

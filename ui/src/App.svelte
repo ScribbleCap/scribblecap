@@ -244,7 +244,7 @@
       items = measured(restored.elements ?? []); selected = null; gesture = null;
       ({canUndo,canRedo} = restored);
       tracker = pdfTrackers.get(page) ?? createDirtyTracker(); pdfTrackers.set(page, tracker);
-      image = next; source = nextSource; view = fitViewport(next,area); fitted = true; syncDirty();
+      image = next; source = nextSource; view = fitViewport(next,area); fitted = true; syncDirty(); updateClipping();
     } catch (cause) { report(cause); }
     finally { if (alive) busy = false; }
   }
@@ -371,6 +371,7 @@
   }
   async function travel(direction: 'undo' | 'redo') {
     if (!core || !image || gesture || busy) return;
+    commit(); // a nudge whose arrow key is still down is its own step, here and in the dirty tracker
     busy = true;
     let changed = false;
     const previousRevision = image.privacyRevision ?? 0;
