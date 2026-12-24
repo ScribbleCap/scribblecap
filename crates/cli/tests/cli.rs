@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use scribblecap_formats::{RasterFormat, RasterImage, decode, encode, extract_editable, open};
+use scribblecap_formats::{
+    RasterFormat, RasterImage, decode, encode, encode_editable, extract_editable, open,
+};
 
 fn temp_dir() -> PathBuf {
     static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -275,6 +277,35 @@ fn convert_preserves_document_when_supported() {
     assert_eq!(after.raster.format, RasterFormat::Jpeg);
     assert!(before.is_some());
     assert_eq!(after.editable, before);
+}
+
+/// Files made by older versions can hold the source photo byte for byte.
+#[test]
+fn convert_drops_source_metadata_of_older_files() {
+    const HIDDEN: &[u8] = b"Exif\0\0 51.5007N 0.1246W old-thumbnail";
+    let dir = temp_dir();
+    let mut old = open(&std::fs::read(annotate(&dir, "new.png")).unwrap()).unwrap();
+    let editable = old.editable.as_mut().unwrap();
+    let pixels = decode(&editable.resources[0].bytes).unwrap().image;
+    editable.resources[0].bytes.extend(HIDDEN);
+    let bytes = encode_editable(&old.raster.image, RasterFormat::Png, editable).unwrap();
+    assert!(bytes.windows(HIDDEN.len()).any(|w| w == HIDDEN));
+    let input = dir.join("old.png");
+    std::fs::write(&input, bytes).unwrap();
+    for name in ["converted.png", "converted.jpg", "converted.webp"] {
+        let out = dir.join(name);
+        ok(&run(&[
+            OsStr::new("convert"),
+            input.as_os_str(),
+            OsStr::new("-o"),
+            out.as_os_str(),
+        ]));
+        let bytes = std::fs::read(&out).unwrap();
+        assert!(!bytes.windows(HIDDEN.len()).any(|w| w == HIDDEN), "{name}");
+        let converted = extract_editable(&bytes).unwrap().unwrap();
+        assert_eq!(converted.document, editable.document);
+        assert_eq!(decode(&converted.resources[0].bytes).unwrap().image, pixels);
+    }
 }
 
 #[test]

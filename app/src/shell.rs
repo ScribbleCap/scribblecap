@@ -134,55 +134,13 @@ fn decode_input(
     // Damaged editable metadata is an error, never silently flattened on save.
     let opened = scribblecap_formats::open(bytes)
         .map_err(|e| format!("This image could not be opened. {e}"))?;
-    let editable = opened.editable.map(pixels_only).transpose()?;
+    // Metadata from the source photo must never reach the next save.
+    let editable = opened
+        .editable
+        .map(EditableDocument::pixels_only)
+        .transpose()
+        .map_err(|e| format!("The picture under the annotations could not be read. {e}"))?;
     Ok((editable, opened.raster.image))
-}
-
-/// Keep only the pixels of an opened file's background, so metadata from its source
-/// photo, such as a location or embedded thumbnail, never reaches the next save.
-/// Resources that nothing draws are dropped for the same reason.
-fn pixels_only(mut editable: EditableDocument) -> Result<EditableDocument, String> {
-    let used = editable.document.background.as_ref().map(|b| &b.resource);
-    editable.document.resources.retain(|r| Some(&r.id) == used);
-    editable.resources.retain(|r| Some(&r.id) == used);
-    for resource in &mut editable.resources {
-        if png_without_metadata(&resource.bytes) {
-            continue;
-        }
-        let background = scribblecap_formats::decode(&resource.bytes)
-            .map_err(|e| format!("The picture under the annotations could not be read. {e}"))?;
-        resource.bytes =
-            scribblecap_formats::encode(&background.image, scribblecap_formats::RasterFormat::Png)
-                .map_err(|e| format!("The picture under the annotations could not be read. {e}"))?;
-        for declared in &mut editable.document.resources {
-            declared.media_type = "image/png".into();
-        }
-    }
-    Ok(editable)
-}
-
-/// Whether a PNG holds nothing but image data, as ScribbleCap writes it. This saves
-/// re-encoding a large background each time a file is opened.
-fn png_without_metadata(bytes: &[u8]) -> bool {
-    let Some(mut rest) = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n") else {
-        return false;
-    };
-    while let Some((length, after)) = rest.split_first_chunk::<4>() {
-        let Some((kind, after)) = after.split_first_chunk::<4>() else {
-            return false;
-        };
-        // A chunk's data is followed by a 4-byte checksum.
-        let length = u32::from_be_bytes(*length) as usize;
-        let Some(next) = length.checked_add(4).and_then(|end| after.get(end..)) else {
-            return false;
-        };
-        match kind {
-            b"IHDR" | b"PLTE" | b"tRNS" | b"IDAT" => rest = next,
-            b"IEND" => return length == 0 && next.is_empty(),
-            _ => return false,
-        }
-    }
-    false
 }
 
 type OpenedInput = (
@@ -427,18 +385,8 @@ mod tests {
         let contains = |bytes: &[u8]| bytes.windows(HIDDEN.len()).any(|w| w == HIDDEN);
         let image = RasterImage::new(8, 6, [10, 90, 200, 255].repeat(48)).unwrap();
         let clean_png = encode(&image, RasterFormat::Png).unwrap();
-        assert!(png_without_metadata(&clean_png));
         let mut trailing_png = clean_png.clone();
         trailing_png.extend(HIDDEN);
-        // A `tEXt` chunk straight after the signature and IHDR (8 + 25 bytes).
-        let mut text_png = clean_png.clone();
-        let mut chunk = u32::try_from(HIDDEN.len()).unwrap().to_be_bytes().to_vec();
-        chunk.extend(b"tEXt");
-        chunk.extend(HIDDEN);
-        chunk.extend([0; 4]);
-        text_png.splice(33..33, chunk);
-        assert!(!png_without_metadata(&trailing_png));
-        assert!(!png_without_metadata(&text_png));
         let mut jpeg = encode(&image, RasterFormat::Jpeg).unwrap();
         let mut segment = vec![0xFF, 0xE1];
         segment.extend(u16::try_from(HIDDEN.len() + 2).unwrap().to_be_bytes());

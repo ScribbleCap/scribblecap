@@ -279,7 +279,9 @@ fn convert(args: &Args) -> Result<(), Failure> {
     let opened = open(&read(&args.inputs[0])?).map_err(run_err)?;
     let bytes = match &opened.editable {
         Some(editable) if !args.flat && supports_editable(args.format) => {
-            encode_editable(&opened.raster.image, args.format, editable).map_err(run_err)?
+            // Files made by older versions can hold the source photo's metadata.
+            let editable = editable.clone().pixels_only().map_err(run_err)?;
+            encode_editable(&opened.raster.image, args.format, &editable).map_err(run_err)?
         }
         Some(_) if !args.flat => {
             eprintln!(

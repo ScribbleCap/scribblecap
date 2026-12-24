@@ -121,8 +121,8 @@ before saving; covering sensitive pixels in a preview alone does not remove them
 Tests in `app/src/privacy.rs` change only the redacted pixels and require every output to
 stay byte-identical. The app and `scribblecap annotate` store backgrounds as pixels only,
 without the source file's metadata. The app does the same to the background of a file it
-opens, so saving a file made by an older version removes that metadata.
-`scribblecap convert` copies the editable document unchanged.
+opens, and `scribblecap convert` to the one it copies, so passing a file made by an older
+version through either removes that metadata.
 
 CRC32 checks detect accidental damage and stale metadata; they do not prevent
 intentional tampering. If another service strips the envelope entirely, the image

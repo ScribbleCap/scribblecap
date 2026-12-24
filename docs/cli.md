@@ -70,8 +70,9 @@ scribblecap render annotated.png -o share.jpg
 ## `convert`: change raster format
 
 The command re-encodes the image's pixels. If the input holds an editable document
-and the target is PNG, JPEG or WebP, the document and its resources are kept. The
-stored preview pixels are reused; nothing is rendered again. For TIFF, BMP or GIF
+and the target is PNG, JPEG or WebP, the document is kept, with its background stored
+as pixels only: metadata of the source photo and resources that nothing draws are left
+out. The stored preview pixels are reused; nothing is rendered again. For TIFF, BMP or GIF
 targets, a warning is printed and a flat image is written. `--flat` always drops
 the document, without a warning. A damaged editable payload is an error, not a
 silent downgrade.
