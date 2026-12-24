@@ -512,6 +512,7 @@ pub async fn shell_save_image(
         } else {
             atomic_save(&target, &bytes)?;
         }
+        crate::privacy::file_written(&app, &target)?;
         let name = target
             .file_name()
             .unwrap_or_default()

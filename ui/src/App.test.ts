@@ -12,7 +12,7 @@ import * as background from './lib/background';
 vi.mock('./lib/background',()=>({backgroundStatus:vi.fn().mockResolvedValue({trayAvailable:true,hotkeyAvailable:true,hotkeyError:null,trayNote:null,platform:'macos'}),setBackgroundSettings:vi.fn(),backgroundReady:vi.fn().mockResolvedValue(undefined),showEditor:vi.fn().mockResolvedValue(undefined),finishQuit:vi.fn().mockResolvedValue(undefined),backgroundCapture:vi.fn()}));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 const platform = vi.hoisted(() => ({ desktop: true, systemShareSupported: true }));
-vi.mock('./lib/bridge', () => ({ droppedImage: vi.fn(), pdfPage: vi.fn(), shareImage: vi.fn(), get systemShareSupported() { return platform.systemShareSupported; }, saveImage: vi.fn(), copyImage: vi.fn(), dragImage: vi.fn(), restorePrivacy: vi.fn(), privacyImage: vi.fn(), beginDrag: vi.fn(), cancelDrag: vi.fn(), get desktop() { return platform.desktop; }, openImage: vi.fn(), pasteImage: vi.fn(), browserImage: vi.fn() }));
+vi.mock('./lib/bridge', () => ({ droppedImage: vi.fn(), pdfPage: vi.fn(), shareImage: vi.fn(), get systemShareSupported() { return platform.systemShareSupported; }, saveImage: vi.fn(), copyImage: vi.fn(), dragImage: vi.fn(), restorePrivacy: vi.fn(), olderCopies: vi.fn(), privacyImage: vi.fn(), beginDrag: vi.fn(), cancelDrag: vi.fn(), get desktop() { return platform.desktop; }, openImage: vi.fn(), pasteImage: vi.fn(), browserImage: vi.fn() }));
 vi.mock('./lib/capture', () => ({ cancelCapture: vi.fn().mockResolvedValue(undefined), captureState: vi.fn(), captureImage: vi.fn(), captureTimer: vi.fn(), captureResult: vi.fn(), getSettings: vi.fn(), setAutoSave: vi.fn(), chooseCaptureFolder: vi.fn() }));
 // The real core WebAssembly module (built by `pnpm test`), loaded from disk; a fresh
 // instance per test keeps documents independent.
@@ -45,6 +45,7 @@ beforeEach(() => {
   vi.mocked(capture.getSettings).mockReset().mockResolvedValue({ captureFolder: null, autoSave: false });
   vi.mocked(capture.chooseCaptureFolder).mockReset();
   vi.mocked(bridge.saveImage).mockReset();
+  vi.mocked(bridge.olderCopies).mockReset().mockResolvedValue([]);
   vi.mocked(bridge.privacyImage).mockReset(); vi.mocked(bridge.restorePrivacy).mockReset();
   vi.mocked(bridge.copyImage).mockReset().mockResolvedValue();
   vi.mocked(bridge.dragImage).mockReset().mockResolvedValue();
@@ -415,6 +416,50 @@ describe('annotation tools', () => {
     await waitFor(() => expect(bridge.restorePrivacy).toHaveBeenCalledWith(1));
     await fireEvent.click(screen.getByRole('button', { name: 'Capture' }));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
+  });
+  it('names files that still hold the picture from before a redaction, until undone or replaced', async () => {
+    await openBig();
+    const large = { name: 'test.png', width: 400, height: 200, pixels: new Uint8ClampedArray(400*200*4) };
+    vi.mocked(bridge.privacyImage).mockResolvedValue({ ...large, privacyRevision: 1 });
+    vi.mocked(bridge.restorePrivacy).mockImplementation(async revision => ({ ...large, privacyRevision: revision }));
+    vi.mocked(bridge.olderCopies).mockResolvedValue(['/shots/capture.png']);
+    const notice = /still in \/shots\/capture\.png/;
+    await fireEvent.click(screen.getByRole('button', { name: 'Apply privacy edit' }));
+    await screen.findByText(notice);
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByText(notice)).toBeNull());
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Redo' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    await screen.findByText(notice);
+    vi.mocked(bridge.olderCopies).mockResolvedValue([]);
+    vi.mocked(bridge.saveImage).mockResolvedValue('capture.png');
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Save image' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save image' }));
+    await waitFor(() => expect(screen.queryByText(notice)).toBeNull());
+  });
+  it('warns once per picture that a covering mark can be moved in a saved file, not for an arrow', async () => {
+    await openBig();
+    vi.mocked(bridge.saveImage).mockResolvedValue('test.png');
+    const save = async () => { await waitFor(() => expect((screen.getByRole('button', { name: 'Save image' }) as HTMLButtonElement).disabled).toBe(false)); await fireEvent.click(screen.getByRole('button', { name: 'Save image' })); };
+    const add = async (tool: string) => { await fireEvent.click(screen.getByRole('button', { name: tool })); await fireEvent.click(screen.getByRole('button', { name: 'Add annotation' })); };
+    await add('Arrow'); await save();
+    await screen.findByText('Saved test.png');
+    expect(screen.queryByText(/Marks only cover/)).toBeNull();
+    await add('Step counter'); await save();
+    await screen.findByText(/Marks only cover/);
+    await fireEvent.click(screen.getByRole('button', { name: 'Dismiss covering marks notice' }));
+    await save();
+    await waitFor(() => expect(bridge.saveImage).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText(/Marks only cover/)).toBeNull();
+  });
+  it('says Pixelate is not for secrets where it is used and switches to Redact', async () => {
+    await openBig();
+    await fireEvent.keyDown(window, { key: 'p' });
+    expect(screen.getByText(/Not for secrets/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Use Redact instead' }));
+    expect(pressed()).toEqual(['Redact']);
+    expect(screen.queryByText(/Not for secrets/)).toBeNull();
   });
   it('privacy shortcuts are inert while the capture settings dialog is open (M4-5 integration)', async () => {
     await openBig();

@@ -72,6 +72,9 @@ export async function restorePrivacy(revision: number): Promise<LoadedImage> {
   return privacyReply(await invoke<ArrayBuffer | number[]>('shell_restore_privacy', { revision }));
 }
 
+/** Full paths of files that still hold the picture from before the current privacy edit. */
+export async function olderCopies(): Promise<string[]> { return invoke('shell_older_copies'); }
+
 export async function pdfPage(info: PdfInfo, page: number, thumbnail = false): Promise<LoadedImage> {
   const response = await invoke<ArrayBuffer | number[]>('shell_pdf_page', { token: info.token, page, thumbnail });
   const image = decodeImagePacket(response instanceof ArrayBuffer ? response : new Uint8Array(response).buffer);

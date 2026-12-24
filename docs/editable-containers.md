@@ -118,6 +118,9 @@ declared resource bytes. Old metadata never accumulates. Original background byt
 are preserved, so removing annotations can restore the original. Destructive
 pixelation/redaction must replace those resource bytes and prune obsolete resources
 before saving; covering sensitive pixels in a preview alone does not remove them.
+Tests in `app/src/privacy.rs` change only the redacted pixels and require every output to
+stay byte-identical. The app and `scribblecap annotate` store backgrounds as pixels only,
+without the source file's metadata.
 
 CRC32 checks detect accidental damage and stale metadata; they do not prevent
 intentional tampering. If another service strips the envelope entirely, the image

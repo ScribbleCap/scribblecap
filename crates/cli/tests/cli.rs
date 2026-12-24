@@ -117,13 +117,54 @@ fn annotate_embeds_document_and_original_background() {
     assert_eq!(editable.resources.len(), 1);
     assert_eq!(editable.resources[0].id, bg.resource);
     assert_eq!(editable.document.resources[0].media_type, "image/png");
+    let source = std::fs::read(dir.join("shot.png")).unwrap();
     assert_eq!(
-        editable.resources[0].bytes,
-        std::fs::read(dir.join("shot.png")).unwrap()
+        decode(&editable.resources[0].bytes).unwrap().image,
+        decode(&source).unwrap().image
     );
     // Preview is flattened: annotation drawn over the blue background.
     assert_eq!(pixel(&opened.raster.image, 0, 0), [255, 0, 0, 255]);
     assert_eq!(pixel(&opened.raster.image, 7, 5), [0, 0, 255, 255]);
+}
+
+/// Location data or an embedded thumbnail of an earlier version must not travel along.
+#[test]
+fn annotate_drops_source_metadata() {
+    const HIDDEN: &[u8] = b"Exif\0\0 51.5007N 0.1246W old-thumbnail";
+    let dir = temp_dir();
+    let image = RasterImage::new(8, 6, [0, 0, 255, 255].repeat(48)).unwrap();
+    let mut jpeg = encode(&image, RasterFormat::Jpeg).unwrap();
+    let mut segment = vec![0xFF, 0xE1];
+    segment.extend(u16::try_from(HIDDEN.len() + 2).unwrap().to_be_bytes());
+    segment.extend(HIDDEN);
+    jpeg.splice(2..2, segment);
+    let path = dir.join("photo.jpg");
+    std::fs::write(&path, &jpeg).unwrap();
+    let declared = DOC.replace(
+        r#""elements""#,
+        r#""background": { "resource": "bg" },
+  "resources": [{ "id": "bg", "mediaType": "image/jpeg" }],
+  "elements""#,
+    );
+    for json in [DOC, declared.as_str()] {
+        let doc = write_doc(&dir, json);
+        let out = dir.join("out.png");
+        ok(&run(&[
+            OsStr::new("annotate"),
+            path.as_os_str(),
+            doc.as_os_str(),
+            OsStr::new("-o"),
+            out.as_os_str(),
+        ]));
+        let bytes = std::fs::read(&out).unwrap();
+        assert!(!bytes.windows(HIDDEN.len()).any(|w| w == HIDDEN));
+        let editable = extract_editable(&bytes).unwrap().unwrap();
+        assert_eq!(editable.document.resources[0].media_type, "image/png");
+        assert_eq!(
+            decode(&editable.resources[0].bytes).unwrap().image,
+            decode(&jpeg).unwrap().image
+        );
+    }
 }
 
 #[test]

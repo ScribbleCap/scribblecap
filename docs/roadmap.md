@@ -211,6 +211,22 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   [assets/README.md](../assets/README.md) as original, common practice or changed, with
   screenshots in the PR; the arrow has its own proportions and new golden files; anything
   too close is redesigned. This is a design check, not legal clearance.
+- [~] **M5-7 Redaction safety** (before the first release): nothing hidden with Redact can
+  be recovered from anything ScribbleCap writes. Done when:
+  - tests change only the hidden pixels and get byte-identical editable saves, flat
+    exports, clipboard pixels and drag-out files, for new and reopened images, after
+    undo and redo;
+  - after a redaction, the app says when an unredacted original is still on disk (for
+    example an auto-saved capture) and names the file;
+  - Pixelate is clearly marked as not safe for secrets where it is chosen;
+  - the first save or drag-out with marker strokes, stamps or steps warns that they only
+    cover the picture, and points to Redact and Export flat;
+  - `scribblecap annotate` does not carry the source file's metadata, such as an embedded
+    thumbnail or location, into the editable file;
+  - the limits (old copies, backups, clipboard history, system thumbnails) are documented
+    for users.
+  Implemented; see [editor-tools.md](editor-tools.md#destructive-privacy-m2-8). Checks in
+  the desktop app on each OS remain pending.
 
 ## M6 — After first release: HEIF/AVIF, SVG, PDF
 

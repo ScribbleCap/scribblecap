@@ -96,11 +96,16 @@ pub(crate) fn remember(
         .0
         .lock()
         .map_err(|_| "The image session is unavailable.")? = Session {
-        target: target.filter(|path| save_in_place(editable.is_some(), path)),
+        target: target
+            .clone()
+            .filter(|path| save_in_place(editable.is_some(), path)),
         editable,
         preview: Some(preview),
         capture_name: None,
     };
+    if let Some(path) = target {
+        crate::privacy::file_written(app, &path)?;
+    }
     Ok(())
 }
 

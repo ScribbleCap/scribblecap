@@ -152,19 +152,6 @@ fn parse_format(name: &str) -> Option<RasterFormat> {
     })
 }
 
-fn media_type(format: RasterFormat) -> &'static str {
-    match format {
-        RasterFormat::Png => "image/png",
-        RasterFormat::Jpeg => "image/jpeg",
-        RasterFormat::WebP => "image/webp",
-        RasterFormat::Tiff => "image/tiff",
-        RasterFormat::Bmp => "image/bmp",
-        RasterFormat::Gif => "image/gif",
-        RasterFormat::Heif => "image/heif",
-        RasterFormat::Avif => "image/avif",
-    }
-}
-
 fn supports_editable(format: RasterFormat) -> bool {
     matches!(
         format,
@@ -225,7 +212,10 @@ fn annotate(args: &Args) -> Result<(), Failure> {
             args.inputs[0].display()
         )));
     }
-    let source_format = decode(&image_bytes).map_err(run_err)?.format;
+    // Store the pixels only. The source file may carry a location, camera details or
+    // an embedded thumbnail of an earlier version, none of which belongs in the output.
+    let source = decode(&image_bytes).map_err(run_err)?.image;
+    let background = encode(&source, RasterFormat::Png).map_err(run_err)?;
     let json = std::fs::read_to_string(&args.inputs[1])
         .map_err(|e| Failure::Run(format!("{}: {e}", args.inputs[1].display())))?;
     let mut document = Document::from_json(&json).map_err(run_err)?;
@@ -239,6 +229,7 @@ fn annotate(args: &Args) -> Result<(), Failure> {
                     "document must declare exactly one resource: its background".into(),
                 ));
             }
+            document.resources[0].media_type = "image/png".into();
             bg.resource.clone()
         }
         None => {
@@ -254,7 +245,7 @@ fn annotate(args: &Args) -> Result<(), Failure> {
             });
             document.resources.push(Resource {
                 id: id.clone(),
-                media_type: media_type(source_format).into(),
+                media_type: "image/png".into(),
             });
             id
         }
@@ -263,7 +254,7 @@ fn annotate(args: &Args) -> Result<(), Failure> {
         document,
         vec![ResourceData {
             id,
-            bytes: image_bytes,
+            bytes: background,
         }],
     )
     .map_err(run_err)?;
