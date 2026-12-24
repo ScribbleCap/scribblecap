@@ -57,6 +57,51 @@ impl EditableDocument {
             resources,
         })
     }
+
+    /// Keep only the background's pixels, stored as PNG, so metadata from its source
+    /// photo, such as a location or embedded thumbnail, never reaches the next file.
+    /// Resources that nothing draws are dropped for the same reason.
+    pub fn pixels_only(mut self) -> Result<Self, EditableError> {
+        let used = self.document.background.as_ref().map(|b| &b.resource);
+        self.document.resources.retain(|r| Some(&r.id) == used);
+        self.resources.retain(|r| Some(&r.id) == used);
+        for resource in &mut self.resources {
+            if png_without_metadata(&resource.bytes) {
+                continue;
+            }
+            let background = crate::decode(&resource.bytes).map_err(EditableError::Raster)?;
+            resource.bytes = crate::encode(&background.image, RasterFormat::Png)
+                .map_err(EditableError::Raster)?;
+            for declared in &mut self.document.resources {
+                declared.media_type = "image/png".into();
+            }
+        }
+        Ok(self)
+    }
+}
+
+/// Whether a PNG holds nothing but image data, as ScribbleCap writes it. This saves
+/// re-encoding a large background each time a file is opened.
+fn png_without_metadata(bytes: &[u8]) -> bool {
+    let Some(mut rest) = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n") else {
+        return false;
+    };
+    while let Some((length, after)) = rest.split_first_chunk::<4>() {
+        let Some((kind, after)) = after.split_first_chunk::<4>() else {
+            return false;
+        };
+        // A chunk's data is followed by a 4-byte checksum.
+        let length = u32::from_be_bytes(*length) as usize;
+        let Some(next) = length.checked_add(4).and_then(|end| after.get(end..)) else {
+            return false;
+        };
+        match kind {
+            b"IHDR" | b"PLTE" | b"tRNS" | b"IDAT" => rest = next,
+            b"IEND" => return length == 0 && next.is_empty(),
+            _ => return false,
+        }
+    }
+    false
 }
 
 fn validate_resources(
@@ -207,4 +252,25 @@ pub fn open(bytes: &[u8]) -> Result<OpenedImage, EditableError> {
         )?;
     }
     Ok(OpenedImage { raster, editable })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_png_of_image_data_alone_counts_as_free_of_metadata() {
+        let image = RasterImage::new(8, 6, [10, 90, 200, 255].repeat(48)).unwrap();
+        let clean = crate::encode(&image, RasterFormat::Png).unwrap();
+        assert!(png_without_metadata(&clean));
+        let mut trailing = clean.clone();
+        trailing.extend(b"hidden");
+        assert!(!png_without_metadata(&trailing));
+        // A `tEXt` chunk straight after the signature and IHDR (8 + 25 bytes).
+        let mut text = clean.clone();
+        text.splice(33..33, *b"\0\0\0\x06tEXthidden\0\0\0\0");
+        assert!(!png_without_metadata(&text));
+        assert!(!png_without_metadata(&clean[..clean.len() - 1]));
+        assert!(!png_without_metadata(b"\xFF\xD8"));
+    }
 }

@@ -61,7 +61,17 @@ before saving or sharing the cleaned version. A visible, screen-reader-announced
 status note after undoing a background edit explains this. Starting a new document
 clears history. The history-limit error says to save the current image and reopen
 the saved file to continue privacy editing.
-Old disk files, clipboard images and previous exports are unchanged.
+Old disk files, clipboard images and previous exports are unchanged. After a privacy
+edit the editor names every file it opened, saved or exported in this session that
+still holds an earlier background (for example an auto-saved capture). The notice stays
+until it is dismissed, the edit is undone, or a Save replaces those files.
+ScribbleCap never deletes them itself, and cannot see copies made elsewhere: backups,
+clipboard history, drag-outs already dropped, or thumbnails kept by the system.
+
+Choosing Pixelate shows that it is not for secrets, with a switch to Redact. Marks only
+cover the picture in an editable file, so the first Save or drag-out of a picture with
+marker strokes, stamps or steps says so. Copy image, Share… and Export flat produce
+pictures without editable data.
 
 Privacy requires the native desktop shell, as do save and clipboard output.
 

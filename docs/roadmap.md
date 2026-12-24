@@ -202,6 +202,60 @@ scheduled alongside the tasks below (D1–D3 and D6a can start now)._
   Implemented with a flat temporary PNG and native completion/cancellation cleanup.
   Windows uses its HWND-positioned panel. Desktop verification is
   pending; see [app-shell.md](app-shell.md#system-share-m5-5).
+- [ ] **M5-6 Look-alike review** (before the first release): check that nothing in
+  ScribbleCap copies Skitch's distinctive interface. Compare arrow styling, toolbar
+  icons, stamps, typography, colour combinations and the overall editor appearance, in
+  the app, the website and its browser demo. Start with the arrow: `arrow_outline` in
+  `crates/core/src/geometry/arrow.rs` follows proportions measured from Skitch, and the
+  browser demo draws the same shape. Done when: each area is recorded in
+  [assets/README.md](../assets/README.md) as original, common practice or changed, with
+  screenshots in the PR; the arrow has its own proportions and new golden files; anything
+  too close is redesigned. This is a design check, not legal clearance.
+- [~] **M5-7 Redaction safety** (before the first release): nothing hidden with Redact can
+  be recovered from anything ScribbleCap writes. Done when:
+  - tests change only the hidden pixels and get byte-identical editable saves, flat
+    exports, clipboard pixels and drag-out files, for new and reopened images, after
+    undo and redo;
+  - after a redaction, the app says when an unredacted original is still on disk (for
+    example an auto-saved capture) and names the file;
+  - Pixelate is clearly marked as not safe for secrets where it is chosen;
+  - the first save or drag-out with marker strokes, stamps or steps warns that they only
+    cover the picture, and points to Redact and Export flat;
+  - `scribblecap annotate` does not carry the source file's metadata, such as an embedded
+    thumbnail or location, into the editable file;
+  - the limits (old copies, backups, clipboard history, system thumbnails) are documented
+    for users.
+  Implemented; see [editor-tools.md](editor-tools.md#destructive-privacy-m2-8). Checks in
+  the desktop app on each OS remain pending.
+
+Release safeguards from the 2026-12-24 IP and compliance audit. Start these after the
+basic pending work above (manual desktop checks in [manual-testing.md](manual-testing.md)).
+
+- [ ] **M5-8 Independent arrow and stroke smoothing** (before the first release).
+  Replace `arrow_outline`, the freehand point filter and any curve-fit tuning values
+  that came from the reverse-engineering findings. The author, human or AI session,
+  must not have read the findings, `re-work/` or the code being replaced; they work
+  from a short behaviour brief. Arrow: a plain, common arrow drawn to any length and
+  width. Smoothing: a published algorithm with its source cited and values chosen by
+  our own testing. Done when: the app and the website demo use the new shapes; design
+  sources are recorded in [assets/README.md](../assets/README.md); golden files are
+  regenerated and reviewed; strokes look smooth without lagging or missing the pointer;
+  existing files still open.
+- [ ] **M5-9 Third-party notices in installers** (before the first release). Generate
+  the licence list from the resolved Rust and npm packages, PDFium, libheif, aom and
+  fonts. Done when: every installer contains the required licence texts, copyright
+  notices and libheif source information; replacing libheif is documented and tried on
+  each OS; the app's Third-party notices shows the full list; the release fails if a
+  notice is missing.
+- [ ] **M5-10 Accurate public claims and clean-room rules** (before the first release).
+  Done when: redaction, privacy, "no Skitch code" and format statements in the README
+  and on the website match what is implemented and tested; the rules in `AGENTS.md`
+  and `CONTRIBUTING.md` no longer allow constants or formulas from decompiled code and
+  no longer link to the unpublished findings file.
+- [ ] **M5-11 Name and legal check** (before the first release). Done when: a basic
+  search for "ScribbleCap" and the icon in the target countries' trademark registers and
+  app stores is recorded; a lawyer has been consulted on the reverse-engineering
+  history, LGPL packaging and codec patents.
 
 ## M6 — After first release: HEIF/AVIF, SVG, PDF
 

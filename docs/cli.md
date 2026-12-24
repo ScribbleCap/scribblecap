@@ -21,8 +21,9 @@ file. Existing output files are overwritten.
 
 ## `annotate`: attach an editable document to an image
 
-The image becomes the document's background. It is stored byte-for-byte as the
-background resource (see [editable-containers.md](editable-containers.md)). The output
+The image becomes the document's background. Its pixels are stored as a
+PNG background resource (see [editable-containers.md](editable-containers.md)); the
+source file's metadata, such as a location or embedded thumbnail, is not copied. The output
 is a normal flattened image, with the annotations rendered by the core renderer. It
 also holds the editable document, so the output must be PNG, JPEG or WebP.
 
@@ -30,10 +31,10 @@ The document is `scribblecap/1` JSON ([file-format.md](file-format.md)), and
 its `canvas` must match the image size. There are two ways to give the background:
 
 - **Omit it** (simplest). Leave out `background` and `resources`. The CLI adds a
-  `background` resource with id `background`, origin `[0, 0]`, and the image's MIME
-  type.
+  `background` resource with id `background`, origin `[0, 0]`, and MIME type
+  `image/png`.
 - **Declare it**: set `background.resource` and list exactly that one resource. The
-  image bytes are attached under that id.
+  image's pixels are attached under that id as PNG, and its `mediaType` is set to match.
 
 Annotating a file that already holds an editable document is refused. Text and step
 elements cannot be rendered yet (M1-4b), so documents that contain them fail.
@@ -69,8 +70,9 @@ scribblecap render annotated.png -o share.jpg
 ## `convert`: change raster format
 
 The command re-encodes the image's pixels. If the input holds an editable document
-and the target is PNG, JPEG or WebP, the document and its resources are kept. The
-stored preview pixels are reused; nothing is rendered again. For TIFF, BMP or GIF
+and the target is PNG, JPEG or WebP, the document is kept, with its background stored
+as pixels only: metadata of the source photo and resources that nothing draws are left
+out. The stored preview pixels are reused; nothing is rendered again. For TIFF, BMP or GIF
 targets, a warning is printed and a flat image is written. `--flat` always drops
 the document, without a warning. A damaged editable payload is an error, not a
 silent downgrade.

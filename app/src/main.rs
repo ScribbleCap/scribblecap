@@ -104,6 +104,7 @@ fn main() {
             canvas::shell_transform_image,
             privacy::shell_privacy_image,
             privacy::shell_restore_privacy,
+            privacy::shell_older_copies,
             output::shell_save_image,
             output::shell_drag_image,
             output::shell_begin_drag,

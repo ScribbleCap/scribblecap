@@ -114,10 +114,15 @@ containers.
 ## Re-saving, stripping and privacy
 
 Each save creates a fresh encoded preview and embeds only the current document's
-declared resource bytes. Old metadata never accumulates. Original background bytes
-are preserved, so removing annotations can restore the original. Destructive
+declared resource bytes. Old metadata never accumulates. The background's pixels
+are preserved, so removing annotations can restore the picture. Destructive
 pixelation/redaction must replace those resource bytes and prune obsolete resources
 before saving; covering sensitive pixels in a preview alone does not remove them.
+Tests in `app/src/privacy.rs` change only the redacted pixels and require every output to
+stay byte-identical. The app and `scribblecap annotate` store backgrounds as pixels only,
+without the source file's metadata. The app does the same to the background of a file it
+opens, and `scribblecap convert` to the one it copies, so passing a file made by an older
+version through either removes that metadata.
 
 CRC32 checks detect accidental damage and stale metadata; they do not prevent
 intentional tampering. If another service strips the envelope entirely, the image

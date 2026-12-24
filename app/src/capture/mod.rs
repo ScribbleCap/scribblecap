@@ -334,7 +334,10 @@ fn finish(app: &AppHandle, image: RasterImage) -> Result<Vec<u8>, String> {
         let saved = crate::output::editable_png(&image)
             .and_then(|bytes| save_capture(&folder, &bytes, now));
         match saved {
-            Ok(path) => target = Some(path),
+            Ok(path) => {
+                crate::privacy::file_written(app, &path)?;
+                target = Some(path);
+            }
             // The capture still opens; the UI shows why it was not saved.
             Err(e) => {
                 let _ = app.emit_to("main", "capture-save-failed", e);

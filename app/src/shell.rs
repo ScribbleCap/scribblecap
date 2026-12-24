@@ -96,11 +96,16 @@ pub(crate) fn remember(
         .0
         .lock()
         .map_err(|_| "The image session is unavailable.")? = Session {
-        target: target.filter(|path| save_in_place(editable.is_some(), path)),
+        target: target
+            .clone()
+            .filter(|path| save_in_place(editable.is_some(), path)),
         editable,
         preview: Some(preview),
         capture_name: None,
     };
+    if let Some(path) = target {
+        crate::privacy::file_written(app, &path)?;
+    }
     Ok(())
 }
 
@@ -129,7 +134,13 @@ fn decode_input(
     // Damaged editable metadata is an error, never silently flattened on save.
     let opened = scribblecap_formats::open(bytes)
         .map_err(|e| format!("This image could not be opened. {e}"))?;
-    Ok((opened.editable, opened.raster.image))
+    // Metadata from the source photo must never reach the next save.
+    let editable = opened
+        .editable
+        .map(EditableDocument::pixels_only)
+        .transpose()
+        .map_err(|e| format!("The picture under the annotations could not be read. {e}"))?;
+    Ok((editable, opened.raster.image))
 }
 
 type OpenedInput = (
@@ -363,6 +374,60 @@ mod tests {
         assert!(!save_in_place(false, &path));
         assert!(!save_in_place(true, &path));
         assert!(decode_input(b"<svg", 96.0).is_err());
+    }
+
+    /// Files made by older versions can hold the source photo byte for byte.
+    #[test]
+    fn opening_an_editable_file_drops_metadata_of_its_source_photo() {
+        use scribblecap_core::{Background, Document, Point, Resource, ResourceId, Size};
+        use scribblecap_formats::{ResourceData, decode, encode_editable, extract_editable};
+        const HIDDEN: &[u8] = b"Exif\0\0 51.5007N 0.1246W old-thumbnail";
+        let contains = |bytes: &[u8]| bytes.windows(HIDDEN.len()).any(|w| w == HIDDEN);
+        let image = RasterImage::new(8, 6, [10, 90, 200, 255].repeat(48)).unwrap();
+        let clean_png = encode(&image, RasterFormat::Png).unwrap();
+        let mut trailing_png = clean_png.clone();
+        trailing_png.extend(HIDDEN);
+        let mut jpeg = encode(&image, RasterFormat::Jpeg).unwrap();
+        let mut segment = vec![0xFF, 0xE1];
+        segment.extend(u16::try_from(HIDDEN.len() + 2).unwrap().to_be_bytes());
+        segment.extend(HIDDEN);
+        jpeg.splice(2..2, segment);
+
+        for (media_type, photo) in [("image/jpeg", jpeg), ("image/png", trailing_png)] {
+            let pixels = decode(&photo).unwrap().image;
+            let (used, unused) = (ResourceId::from("photo"), ResourceId::from("unused"));
+            let size = Size::new(8.0, 6.0);
+            let mut document = Document::new(size);
+            document.background = Some(Background {
+                resource: used.clone(),
+                origin: Point::new(0.0, 0.0),
+            });
+            let data = [(used, photo), (unused, HIDDEN.to_vec())].map(|(id, bytes)| {
+                document.resources.push(Resource {
+                    id: id.clone(),
+                    media_type: media_type.into(),
+                });
+                ResourceData { id, bytes }
+            });
+            let old = EditableDocument::new(document, data.into()).unwrap();
+            let file = encode_editable(&image, RasterFormat::Png, &old).unwrap();
+            assert!(contains(&file));
+
+            let (editable, preview) = decode_input(&file, DEFAULT_SVG_DPI).unwrap();
+            let added = Document::new(size).to_json().unwrap();
+            let output = crate::output::prepare(preview, &added, editable.as_ref(), true).unwrap();
+            let saved = encode_editable(
+                &output.preview,
+                RasterFormat::Png,
+                &output.editable.unwrap(),
+            )
+            .unwrap();
+            assert!(!contains(&saved), "{media_type}");
+            let reopened = extract_editable(&saved).unwrap().unwrap();
+            assert_eq!(reopened.resources.len(), 1);
+            assert_eq!(reopened.document.resources[0].media_type, "image/png");
+            assert_eq!(decode(&reopened.resources[0].bytes).unwrap().image, pixels);
+        }
     }
 
     #[test]

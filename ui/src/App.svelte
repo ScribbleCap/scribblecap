@@ -76,6 +76,19 @@
     const timer = window.setTimeout(() => { outputStatus = ''; }, 4000);
     return () => window.clearTimeout(timer);
   });
+  /** Files that still show what a privacy edit removed. Stays until dismissed or undone. */
+  let olderCopies = $state.raw<string[]>([]);
+  let coverNotice = $state(false);
+  let coverNoticeSeen = false;
+  async function findOlderCopies() {
+    if (!bridge.desktop) return;
+    try { const paths = await bridge.olderCopies(); if (alive) olderCopies = paths; } catch (cause) { report(cause); }
+  }
+  /** Marks people use to hide things only cover them in an editable file; say so once per picture. */
+  function warnAboutCovering() {
+    if (coverNoticeSeen || !items.some(({ shape }) => (shape.kind === 'freehand' && shape.tool === 'marker') || shape.kind === 'stamp' || shape.kind === 'step')) return;
+    coverNotice = coverNoticeSeen = true;
+  }
   let thumbnail = $state('');
   let shareGesture: { id: number | null; cancelled: boolean } | null = null;
   let alive = true;
@@ -175,6 +188,7 @@
       core.reset(next.width, next.height);
       browserBackgrounds.clear(); nextBrowserRevision = 0; clipped = { hidden: 0, partial: 0 };
       items = []; selected = null; gesture = null; canUndo = false; canRedo = false;
+      olderCopies = []; coverNotice = coverNoticeSeen = false;
       pdfTrackers.clear(); tracker = createDirtyTracker();
       if (next.pdf) { core.selectPage(next.pdf.page, next.width, next.height); pdfTrackers.set(next.pdf.page, tracker); }
       tracker.reset(); syncDirty();
@@ -203,6 +217,7 @@
       core.setBackgroundRevision(next.privacyRevision!); commit();
       source = nextSource; image = next;
       outputStatus = `${operation} applied to background. Annotations remain editable; Undo restores the previous background.`;
+      await findOlderCopies();
     } catch (cause) {
       if (changed) await bridge.restorePrivacy(previous).catch(report);
       report(cause);
@@ -308,7 +323,8 @@
       if (!name || !alive) return;
       saved = true;
       outputStatus = flat ? `Exported ${name}` : `Saved ${name}`;
-      if (!flat) { image = { ...current, name }; window.document.title = `${name} — ScribbleCap`; tracker.saved(); syncDirty(); }
+      if (!flat) { image = { ...current, name }; window.document.title = `${name} — ScribbleCap`; tracker.saved(); syncDirty(); warnAboutCovering(); }
+      if (olderCopies.length) await findOlderCopies();
     });
     return saved && !flat;
   }
@@ -320,6 +336,7 @@
       current.id = id;
       if (current.cancelled || !alive) { await bridge.cancelDrag(id); return; }
       await bridge.dragImage(image, document, id);
+      if (alive) warnAboutCovering();
     });
   }
   function cancelShare() {
@@ -397,6 +414,7 @@
         ? 'Undo restored earlier background pixels. Save/export/copy include them; redo the privacy edit before sharing the cleaned version.'
         : `${direction === 'undo' ? 'Undid' : 'Redid'} edit. ${items.length} annotations`;
       if (!items.some(item => item.id === selected)) selected = null;
+      if (backgroundChanged) await findOlderCopies();
     } catch (cause) {
       if (backgroundChanged && bridge.desktop) await bridge.restorePrivacy(previousRevision).catch(report);
       if (changed) { const rolledBack = direction === 'undo' ? core.redo() : core.undo(); ({ canUndo,canRedo } = rolledBack); }
@@ -887,7 +905,9 @@
       </div></details>
     </div>
   </header>
-  {#if privacyMode}<p class="privacy-notice">Drag over the area to {privacyMode}. <span>Esc to stop</span></p>{/if}
+  {#if privacyMode}<p class="privacy-notice">Drag over the area to {privacyMode}. <span>Esc to stop</span>{#if privacyMode === 'pixelate'} <strong>Not for secrets: pixelated text can sometimes be worked out.</strong> <button onclick={() => privacyMode = 'redact'}>Use Redact instead</button>{/if}</p>{/if}
+  {#if olderCopies.length}<div class="safety-notice" role="status"><span>The picture from before this edit is still in {olderCopies.join(' and ')}. Delete {olderCopies.length === 1 ? 'that file' : 'those files'} if you don't want it kept.</span><button onclick={() => olderCopies = []} aria-label="Dismiss earlier copies notice">×</button></div>{/if}
+  {#if coverNotice}<div class="safety-notice" role="status"><span>Marks only cover the picture: anyone who opens this file in ScribbleCap can move them. To hide something for good, use Redact. Copy image and Export flat share a picture whose marks can't be moved.</span><button onclick={() => coverNotice = false} aria-label="Dismiss covering marks notice">×</button></div>{/if}
   {#if clipped.hidden || clipped.partial}<p aria-live="polite">{clipped.hidden} hidden and {clipped.partial} partly clipped annotations remain editable and in saved files. Expand the canvas or Undo to reveal them.</p>{/if}
   {#if error}<div class="error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label="Dismiss error">×</button></div>{/if}
   {#if image?.pdf}<p class="privacy-notice">PDF annotations are session-only. Export each page as an image. PDF Save and privacy tools are not available yet.</p>{/if}

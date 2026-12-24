@@ -5,7 +5,11 @@ use scribblecap_core::{
     render::{BackgroundImage, render},
 };
 use scribblecap_formats::{EditableDocument, RasterFormat, RasterImage, ResourceData};
-use std::{collections::BTreeMap, sync::Mutex};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 use tauri::{
     AppHandle, Manager,
     ipc::{Request, Response},
@@ -19,6 +23,27 @@ struct History {
     snapshots: BTreeMap<u32, Snapshot>,
     current: u32,
     next: u32,
+    /// Files this picture was opened from, saved or exported to in this session,
+    /// with the background revision each one holds.
+    files: BTreeMap<PathBuf, u32>,
+    /// Revisions made by a privacy edit, on the current undo/redo path.
+    edits: BTreeSet<u32>,
+}
+impl History {
+    /// Files written before a privacy edit that is still in effect, such as the
+    /// unredacted original. Canvas changes and undone edits do not count.
+    fn older_copies(&self) -> Vec<String> {
+        self.files
+            .iter()
+            .filter(|(path, revision)| {
+                self.edits
+                    .iter()
+                    .any(|edit| *revision < edit && *edit <= self.current)
+                    && path.exists()
+            })
+            .map(|(path, _)| path.display().to_string())
+            .collect()
+    }
 }
 struct Snapshot {
     name: String,
@@ -56,6 +81,27 @@ pub fn reset(app: &AppHandle) -> Result<(), String> {
         .lock()
         .map_err(|_| "Privacy history is unavailable")? = History::default();
     Ok(())
+}
+/// Note that `path` now holds the current background.
+pub(crate) fn file_written(app: &AppHandle, path: &Path) -> Result<(), String> {
+    let history = app.state::<PrivacyHistory>();
+    let mut history = history
+        .0
+        .lock()
+        .map_err(|_| "Privacy history is unavailable")?;
+    let current = history.current;
+    history.files.insert(path.to_path_buf(), current);
+    Ok(())
+}
+/// Full paths of files that still show what a privacy edit removed.
+#[tauri::command]
+pub fn shell_older_copies(app: AppHandle) -> Result<Vec<String>, String> {
+    Ok(app
+        .state::<PrivacyHistory>()
+        .0
+        .lock()
+        .map_err(|_| "Privacy history is unavailable")?
+        .older_copies())
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -225,7 +271,9 @@ fn apply_with_budget(
         source: preview,
         editable,
     };
-    record(history, session, source, metadata.name, snapshot, budget)
+    let packet = record(history, session, source, metadata.name, snapshot, budget)?;
+    history.edits.insert(history.current);
+    Ok(packet)
 }
 
 fn record(
@@ -271,6 +319,9 @@ fn record(
     }
     *session = snapshot.session();
     history.snapshots.insert(revision, snapshot);
+    // A new revision replaces the redo path, so its edits are no longer in effect.
+    let base = history.current;
+    history.edits.retain(|edit| *edit <= base);
     history.current = revision;
     history.next = revision;
     Ok(packet)
@@ -681,5 +732,187 @@ mod tests {
             .contains("imported editable")
         );
         assert!(history.snapshots.is_empty());
+    }
+
+    #[test]
+    fn older_copies_follow_the_background_each_file_holds() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = directory.path().join("capture.png");
+        let clean = directory.path().join("clean.png");
+        std::fs::write(&original, b"original").unwrap();
+        std::fs::write(&clean, b"clean").unwrap();
+        let mut history = History::default();
+        let mut session = crate::shell::Session::default();
+        history.files.insert(original.clone(), 0);
+        assert!(history.older_copies().is_empty());
+        apply(&mut history, &mut session, source(), metadata(0, "redact")).unwrap();
+        history.files.insert(clean.clone(), history.current);
+        assert_eq!(history.older_copies(), [original.display().to_string()]);
+        // Saving over the original replaces what it held.
+        history.files.insert(original.clone(), history.current);
+        assert!(history.older_copies().is_empty());
+        // A second redaction makes both saved files older copies; deleted files are dropped.
+        let current = history.snapshots[&1].source.clone();
+        apply(&mut history, &mut session, current, metadata(1, "redact")).unwrap();
+        std::fs::remove_file(&clean).unwrap();
+        assert_eq!(history.older_copies(), [original.display().to_string()]);
+    }
+    #[test]
+    fn undo_keeps_naming_files_that_predate_a_privacy_edit_still_in_effect() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = directory.path().join("capture.png");
+        let clean = directory.path().join("clean.png");
+        std::fs::write(&original, b"original").unwrap();
+        std::fs::write(&clean, b"clean").unwrap();
+        let listed = |history: &History| history.older_copies();
+        let original_only = [original.display().to_string()];
+        let mut history = History::default();
+        let mut session = crate::shell::Session::default();
+        history.files.insert(original.clone(), 0);
+        apply(&mut history, &mut session, source(), metadata(0, "redact")).unwrap();
+        history.files.insert(clean.clone(), 1);
+        let first = history.snapshots[&1].source.clone();
+        apply(&mut history, &mut session, first, metadata(1, "redact")).unwrap();
+        assert_eq!(listed(&history).len(), 2);
+        // Undoing the second edit: the original still shows what the first one hid.
+        restore(&mut history, &mut session, 1).unwrap();
+        assert_eq!(listed(&history), original_only);
+        // Nothing is hidden any more, so the cleaned file is not an older copy either.
+        restore(&mut history, &mut session, 0).unwrap();
+        assert!(listed(&history).is_empty());
+        restore(&mut history, &mut session, 1).unwrap();
+        assert_eq!(listed(&history), original_only);
+    }
+    #[test]
+    fn a_canvas_change_alone_makes_no_older_copies() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = directory.path().join("capture.png");
+        std::fs::write(&original, b"original").unwrap();
+        let mut history = History::default();
+        let mut session = crate::shell::Session::default();
+        history.files.insert(original, 0);
+        // An undone redaction followed by a canvas change hides nothing.
+        apply(&mut history, &mut session, source(), metadata(0, "redact")).unwrap();
+        restore(&mut history, &mut session, 0).unwrap();
+        let cropped = Snapshot {
+            name: "secret.png".into(),
+            source: source(),
+            editable: None,
+        };
+        record(
+            &mut history,
+            &mut session,
+            source(),
+            "secret.png".into(),
+            cropped,
+            MAX_HISTORY_BYTES,
+        )
+        .unwrap();
+        assert!(history.older_copies().is_empty());
+    }
+    /// Same picture outside `SECRET`; different pixels inside it.
+    const SECRET: [u32; 4] = [16, 8, 48, 24];
+    fn picture(secret: u8) -> RasterImage {
+        let mut pixels = Vec::new();
+        for y in 0..64_u32 {
+            for x in 0..96_u32 {
+                let hidden = (SECRET[0]..SECRET[0] + SECRET[2]).contains(&x)
+                    && (SECRET[1]..SECRET[1] + SECRET[3]).contains(&y);
+                if hidden {
+                    let v = (x * 31 + y * 17) as u8 ^ secret;
+                    pixels.extend([v, v.wrapping_mul(3), secret, 255 - secret / 2]);
+                } else {
+                    pixels.extend([(x * 2) as u8, (y * 3) as u8, 90, 255]);
+                }
+            }
+        }
+        RasterImage::new(96, 64, pixels).unwrap()
+    }
+    fn annotations() -> String {
+        let mut doc = Document::new(Size::new(96.0, 64.0));
+        doc.elements.push(Element {
+            id: ElementId::from("line"),
+            shape: Shape::Line(Line {
+                start: Point::new(2.0, 2.0),
+                end: Point::new(90.0, 60.0),
+                width: 3.0,
+                color: Color::rgb(220, 0, 0),
+            }),
+        });
+        doc.to_json().unwrap()
+    }
+    /// Redact (or pixelate), undo, redo, then make every kind of output.
+    fn outputs(secret: u8, operation: &str, imported: bool) -> Vec<(String, Vec<u8>)> {
+        let mut history = History::default();
+        let mut session = crate::shell::Session::default();
+        let mut source = picture(secret);
+        if imported {
+            let first = crate::output::prepare(source, &annotations(), None, true).unwrap();
+            let bytes = scribblecap_formats::encode_editable(
+                &first.preview,
+                RasterFormat::Png,
+                &first.editable.unwrap(),
+            )
+            .unwrap();
+            let opened = scribblecap_formats::open(&bytes).unwrap();
+            source = opened.raster.image;
+            session.preview = Some(source.clone());
+            session.editable = opened.editable;
+        }
+        let edit = Metadata {
+            name: "secret.png".into(),
+            rect: SECRET,
+            operation: operation.into(),
+            current_revision: 0,
+        };
+        apply(&mut history, &mut session, source, edit).unwrap();
+        restore(&mut history, &mut session, 0).unwrap();
+        restore(&mut history, &mut session, 1).unwrap();
+        let shown = history.snapshots[&1].source.clone();
+        let dragged =
+            crate::output::drag_png(shown.clone(), &annotations(), session.editable.as_ref())
+                .unwrap();
+        let output =
+            crate::output::prepare(shown, &annotations(), session.editable.as_ref(), true).unwrap();
+        let editable = output.editable.unwrap();
+        let mut files = vec![
+            ("clipboard".into(), output.preview.pixels().to_vec()),
+            ("drag-out".into(), dragged),
+        ];
+        for format in [RasterFormat::Png, RasterFormat::Jpeg, RasterFormat::WebP] {
+            files.push((
+                format!("editable {format:?}"),
+                scribblecap_formats::encode_editable(&output.preview, format, &editable).unwrap(),
+            ));
+        }
+        for format in [
+            RasterFormat::Png,
+            RasterFormat::Jpeg,
+            RasterFormat::WebP,
+            RasterFormat::Avif,
+            RasterFormat::Tiff,
+            RasterFormat::Bmp,
+            RasterFormat::Gif,
+        ] {
+            files.push((
+                format!("flat {format:?}"),
+                scribblecap_formats::encode(&output.preview, format).unwrap(),
+            ));
+        }
+        files
+    }
+    /// If the hidden pixels change and no output byte does, no output can reveal them.
+    #[test]
+    fn redacted_pixels_never_influence_any_output() {
+        for imported in [false, true] {
+            let first = outputs(7, "redact", imported);
+            let second = outputs(200, "redact", imported);
+            for ((name, a), (_, b)) in first.iter().zip(&second) {
+                assert!(
+                    a == b,
+                    "{name} (imported: {imported}) depends on redacted pixels"
+                );
+            }
+        }
     }
 }
