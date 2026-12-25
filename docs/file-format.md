@@ -62,7 +62,7 @@ its kind.
 ### `arrow`
 
 Filled, tapered arrow. The outline is computed from these keys by
-`geometry::arrow_outline` in `crates/core` (findings §5.3); arrows shorter than
+`geometry::arrow_outline` in `crates/core`; arrows shorter than
 5 × `width` are drawn with a proportionally smaller size.
 
 | Key | Type | Req. | Meaning |
@@ -105,7 +105,7 @@ Marker or highlighter stroke.
 | `tool` | string | ✓ | `"marker"` or `"highlighter"`. |
 | `color` | Colour | ✓ | Stroke colour, drawn as stored (the app gives highlighters a translucent colour). |
 | `width` | number | ✓ | Stroke width. |
-| `points` | Point[] | ✓ | Input points after `geometry::filter_points`, at least one. The smooth curve is computed from them by `geometry::freehand_path` (findings §5.4); it is not stored. |
+| `points` | Point[] | ✓ | Input points after `geometry::filter_points`, at least one. The smooth curve is computed from them by `geometry::freehand_path`; it is not stored. |
 
 ### `text`
 

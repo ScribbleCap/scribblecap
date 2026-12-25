@@ -45,12 +45,16 @@ does not leave recoverable source data in saved resources.
 
 ## Clean-room contributions
 
-Implement behavior independently. The documented
-[reverse-engineering findings](../docs/reverse-engineering/findings.md) describe
-behavior, constants and formats; they are not source code to transplant.
-Never copy Evernote/Skitch code, decompiler output, images, sounds, fonts or branding
-into the product. Never commit `re-work/` or a copy of `Skitch.app`. Create original
-artwork and use synthetic or appropriately licensed test inputs.
+Implement behavior independently, from this repository's docs, public documentation and
+your own testing. Never use anything that comes from decompiled code: not the code, and
+not constants, formulas, algorithms, geometry or file-format details taken from it. Never
+copy Evernote/Skitch images, sounds, fonts or branding. Cite the source of any published
+algorithm you implement.
+
+If you have seen decompiled Skitch code or notes made from it, say so in the pull request
+and leave the areas they cover to someone who has not. Never commit such material or a
+copy of `Skitch.app`. Create original artwork and use synthetic or appropriately licensed
+test inputs. The full rule is in [AGENTS.md](../AGENTS.md#hard-rules).
 
 You are responsible for reviewing AI-assisted work for correctness, provenance and
 licensing under the same rules.

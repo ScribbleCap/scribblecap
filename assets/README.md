@@ -14,8 +14,8 @@ icons, stamp set, screenshots, sounds, fonts or branded illustrations.
 | Rendering fixtures | Core renderer outputs from synthetic test documents, including the Signal golden. | No competitor screenshots or artwork used as fixtures. |
 
 Earlier stamp names remain readable for file compatibility; the new editor palette
-exposes the newly authored Signal set. Clean-room behavioral notes are specifications,
-not permission to copy implementation or artwork. Neither review of this change nor
+exposes the newly authored Signal set. The clean-room rule in
+[AGENTS.md](../AGENTS.md#hard-rules) applies to artwork too. Neither review of this change nor
 the existing icon commit establishes worldwide copyright/trademark clearance.
 
 Before shipping, retain third-party notices and check final branding for confusing

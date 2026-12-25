@@ -10,7 +10,7 @@ scribblecap convert  <INPUT>                 -o <OUTPUT> [--format <FMT>] [--fla
 scribblecap --version | --help
 ```
 
-`FMT` is one of `png`, `jpeg`/`jpg`, `webp`, `tiff`/`tif`, `bmp`, `gif`. Without
+`FMT` is one of `png`, `jpeg`/`jpg`, `webp`, `avif`, `tiff`/`tif`, `bmp`, `gif`. Without
 `--format`, the output's file extension is used. An unrecognised extension is a usage
 error. Input formats are detected from the file contents, not the extension.
 
@@ -25,7 +25,7 @@ The image becomes the document's background. Its pixels are stored as a
 PNG background resource (see [editable-containers.md](editable-containers.md)); the
 source file's metadata, such as a location or embedded thumbnail, is not copied. The output
 is a normal flattened image, with the annotations rendered by the core renderer. It
-also holds the editable document, so the output must be PNG, JPEG or WebP.
+also holds the editable document, so the output must be PNG, JPEG, WebP or AVIF.
 
 The document is `scribblecap/1` JSON ([file-format.md](file-format.md)), and
 its `canvas` must match the image size. There are two ways to give the background:
@@ -36,8 +36,7 @@ its `canvas` must match the image size. There are two ways to give the backgroun
 - **Declare it**: set `background.resource` and list exactly that one resource. The
   image's pixels are attached under that id as PNG, and its `mediaType` is set to match.
 
-Annotating a file that already holds an editable document is refused. Text and step
-elements cannot be rendered yet (M1-4b), so documents that contain them fail.
+Annotating a file that already holds an editable document is refused.
 
 ```sh
 cat > notes.json <<'EOF'
@@ -58,7 +57,7 @@ scribblecap annotate screenshot.png notes.json -o annotated.png
 
 ## `render`: flatten an editable file
 
-The command reads an editable PNG/JPEG/WebP, decodes its background resource, and
+The command reads an editable PNG, JPEG, WebP or AVIF, decodes its background resource, and
 renders the document again. The result is a plain image with no embedded document,
 in any supported format. A file without an editable document is an error; use
 `convert` for plain images.
@@ -70,7 +69,7 @@ scribblecap render annotated.png -o share.jpg
 ## `convert`: change raster format
 
 The command re-encodes the image's pixels. If the input holds an editable document
-and the target is PNG, JPEG or WebP, the document is kept, with its background stored
+and the target is PNG, JPEG, WebP or AVIF, the document is kept, with its background stored
 as pixels only: metadata of the source photo and resources that nothing draws are left
 out. The stored preview pixels are reused; nothing is rendered again. For TIFF, BMP or GIF
 targets, a warning is printed and a flat image is written. `--flat` always drops

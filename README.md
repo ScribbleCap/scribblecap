@@ -16,13 +16,32 @@ and PDFs on Linux, Windows and macOS.
 - **Annotate** with arrows, lines, shapes, text and speech bubbles, marker,
   highlighter, stamps, step numbers, pixelate and redact.
 - **Share** by copying, dragging out or saving. Saved files stay ordinary images that
-  open anywhere, and they reopen in ScribbleCap still editable.
-- **Opens** PNG, JPEG, WebP, TIFF, BMP and GIF; PDF page previews, thumbnails and session annotations.
-- **Coming after the first release:** HEIF/HEIC, AVIF, SVG, and PDF markup with standard
-  annotations that show up in Acrobat, Preview and browsers.
+  open in other apps, and they reopen in ScribbleCap still editable.
+- **Open** PNG, JPEG, WebP, AVIF, TIFF, BMP, GIF (first frame) and SVG, plus HEIC where
+  your system can read it. PDF pages open for viewing and markup.
+- **Save** as an editable PNG, JPEG or WebP, or export a flat PNG, JPEG, WebP, AVIF,
+  TIFF, BMP or GIF. An annotated PDF page exports as an image.
+- **Coming after the first release:** saving into PDFs with standard annotations that show
+  up in Acrobat, Preview and browsers.
 - **Scriptable**: a command-line mode for scripts, CI and AI agents.
 
 See [docs/vision.md](docs/vision.md) for goals and non-goals.
+
+## Hiding private details
+
+Use **Redact**. It replaces the pixels you cover with solid black, so files you save,
+export, copy or drag out afterwards no longer hold them. A few limits:
+
+- Copies made earlier still show the original: the source file, an auto-saved capture,
+  backups, clipboard history. ScribbleCap names the ones it knows about from the current
+  session, but never deletes them.
+- **Pixelate** is not safe for secrets. Blurred-looking text can sometimes be recovered.
+- Drawing over something with a marker, shape or stamp only covers it. In an editable
+  file the picture underneath is still there.
+- Redact works on images, not yet on PDFs, and does not change text you added as an
+  annotation.
+
+Details: [Destructive privacy](docs/editor-tools.md#destructive-privacy-m2-8).
 
 ## Try it from source
 
@@ -107,13 +126,13 @@ drag out; crop, resize and rotate; capture (macOS, Windows, X11; Wayland in prog
 
 ## Why
 
-Skitch made "draw an arrow on a screenshot and send it" effortless, but it's no longer
-developed and never ran on Linux or Windows. ScribbleCap aims to be that tool for every
-desktop, open source.
+Skitch made "draw an arrow on a screenshot and send it" effortless, but Evernote ended it
+on Windows, iOS and Android in January 2016, and there was no Linux version. ScribbleCap
+aims to be that tool for every desktop, open source.
 
 ScribbleCap is an independent open-source project. It is not affiliated with, endorsed
-by, or sponsored by Evernote, the company behind Skitch, and contains no Skitch code or
-artwork. Evernote and Skitch are trademarks of their respective owners.
+by, or sponsored by Evernote, the company behind Skitch. The sources of its icons, stamps
+and fonts are recorded in [assets/README.md](assets/README.md). Evernote and Skitch are trademarks of their respective owners.
 
 ## Built with
 

@@ -5,8 +5,8 @@ _Status: draft, 2026-10-29. Owner: project maintainer._
 ## Problem
 
 Skitch was the fastest way to grab something on screen, draw an arrow on it and send it
-on. Evernote stopped developing it; the last Mac build is Intel-only and there was never
-a good equivalent on Linux. Existing tools are either capture-first with weak editing
+on. Evernote ended it on Windows, iOS and Android in January 2016, and there was never a
+good equivalent on Linux. Existing tools are either capture-first with weak editing
 (Flameshot, Greenshot) or full image editors that are too slow for "point at this".
 
 ## What the app is
@@ -29,7 +29,7 @@ designers giving feedback, anyone writing documentation.
 - **Works on all three desktop OSes** with native look-and-feel where it matters
   (shortcuts, clipboard, drag-and-drop, file dialogs).
 - **Opens every common format** (see below) and saves back to it where possible.
-- **Editable-but-normal files:** annotations are stored inside the PNG/JPEG/HEIF/PDF so
+- **Editable-but-normal files:** annotations are stored inside the PNG, JPEG, WebP or PDF so
   the file is still viewable everywhere and re-editable in the app.
 - **PDF annotation** that other PDF viewers can see (standard PDF annotations).
 - **Re-edit later:** ScribbleCap's own annotations stay editable after saving, inside the
@@ -48,27 +48,26 @@ designers giving feedback, anyone writing documentation.
 
 ## Formats
 
+✓ works today. PDF saving is planned (roadmap M6-5).
+
 | Format | Open | Save editable | Save flat |
 |---|---|---|---|
 | PNG | ✓ | ✓ (private chunks) | ✓ |
 | JPEG | ✓ | ✓ (trailer after end of image) | ✓ |
-| HEIF / HEIC | ✓ | ✓ (`uuid` box) | ✓ |
-| AVIF | ✓ | ✓ (`uuid` box) | ✓ |
+| HEIF / HEIC | ✓ (where the system can read it) | — | — |
+| AVIF | ✓ | ✓ (`uuid` box; command line only) | ✓ |
 | WebP | ✓ | ✓ (RIFF chunk) | ✓ |
 | TIFF | ✓ | — | ✓ |
 | BMP | ✓ | — | ✓ |
 | GIF | ✓ (first frame) | — | ✓ |
 | SVG | ✓ (rendered as background) | — | ✓ as PNG |
-| PDF | ✓ (all pages) | ✓ (standard annotations + embedded document) | ✓ |
-
-**First release:** PNG, JPEG, WebP, TIFF, BMP, GIF. HEIF/AVIF, SVG and PDF come in the
-release after (roadmap M6).
+| PDF | ✓ (all pages) | planned (standard annotations + embedded document) | current page as an image |
 
 "Save editable" details: [editable-containers.md](editable-containers.md).
 
 ## Features
 
-### Skitch parity (v1)
+### Core features (v1)
 
 - Tools: arrow (optional head at start), line, rectangle, rounded rectangle, ellipse,
   marker, highlighter, text (plain, bubble, label attached to a shape), stamps,

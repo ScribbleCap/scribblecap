@@ -71,5 +71,6 @@ Issue: <!-- Closes #123 / Refs #123 / None -->
 - [ ] Commits follow [the commit rules](https://github.com/ScribbleCap/scribblecap/blob/main/docs/contributing/commits.md).
 - [ ] `crates/core` stays free of UI and OS APIs.
 - [ ] Clean room: original or appropriately licensed; no Skitch/Evernote code,
-      decompiled output, assets or branding; nothing from `re-work/`.
+      decompiled output, assets or branding, and no constants, formulas or
+      formats taken from them; nothing from `re-work/` or `notes/`.
 - [ ] No secrets, personal images or private logs committed.
