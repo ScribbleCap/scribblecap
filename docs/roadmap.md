@@ -251,11 +251,13 @@ basic pending work above (manual desktop checks in [manual-testing.md](manual-te
   notices and libheif source information; replacing libheif is documented and tried on
   each OS; the app's Third-party notices shows the full list; the release fails if a
   notice is missing.
-- [ ] **M5-10 Accurate public claims and clean-room rules** (before the first release).
+- [~] **M5-10 Accurate public claims and clean-room rules** (before the first release).
   Done when: redaction, privacy, "no Skitch code" and format statements in the README
   and on the website match what is implemented and tested; the rules in `AGENTS.md`
   and `CONTRIBUTING.md` no longer allow constants or formulas from decompiled code and
   no longer link to the unpublished findings file.
+  Done in this repository; the website and the organisation profile still need the same
+  corrections.
 - [ ] **M5-11 Name and legal check** (before the first release). Done when: a basic
   search for "ScribbleCap" and the icon in the target countries' trademark registers and
   app stores is recorded; a lawyer has been consulted on the reverse-engineering
@@ -304,10 +306,10 @@ PDF annotation (was M3). Adds the `pdf` crate.
 ## Later (not scheduled)
 
 - **Re-edit files saved by Skitch.** Skitch 2.x saved ordinary PNG/JPEG/HEIC/PDF files
-  with its editable drawing hidden inside (findings §3–4, §6); reading that data would
-  let those annotations be edited again. Plus Skitch 1.x `.skitch` (SVG) import
-  (findings §7). Needs sample files saved by Skitch 2.9. Low priority: few such files
-  are likely still around.
+  with its editable drawing hidden inside; reading that data would let those annotations
+  be edited again. Plus Skitch 1.x `.skitch` (SVG) import. Not to be started before the
+  legal check in M5-11, because the format notes came from reverse engineering. Low
+  priority: few such files are likely still around.
 
 OCR copy-text, auto-redact suggestions, spotlight and magnifier, emoji/custom stamps,
 snap guides, GIF/video capture, mobile.

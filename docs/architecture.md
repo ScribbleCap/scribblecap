@@ -70,8 +70,8 @@ table in `AGENTS.md`.
   the caller, keeping core independent of formats. Text and step-number paths are
   generated from bundled Noto Sans through rustybuzz, including
   decoration paths and fitted multi-digit steps. Details: [rendering.md](rendering.md).
-- **Document = JSON tree** (layers → elements), close to Skitch's model (findings §4),
-  which keeps a later Skitch re-edit feature simple. Every element also stores a ready-to-draw `path`, so
+- **Document = JSON tree** (layers → elements), in ScribbleCap's own format
+  ([file-format.md](file-format.md)). Every element also stores a ready-to-draw `path`, so
   older or simpler readers can render elements they don't understand.
 - **Undo history in `core`.** Every edit is applied to the document in `core`;
   undo/redo is history kept in `core`, not UI state. It stores document snapshots

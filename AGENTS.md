@@ -6,7 +6,7 @@ Instructions for AI coding agents (and humans) working in this repository.
 
 **ScribbleCap** (crate/binary name `scribblecap`): an open-source, cross-platform
 (Linux, Windows, macOS) app to **capture, annotate and mark up images and PDFs**,
-inspired by the discontinued Skitch for Mac. Full picture: [docs/vision.md](docs/vision.md).
+inspired by Skitch. Full picture: [docs/vision.md](docs/vision.md).
 
 ## Read before working
 
@@ -16,7 +16,6 @@ inspired by the discontinued Skitch for Mac. Full picture: [docs/vision.md](docs
 | What to work on next | [docs/roadmap.md](docs/roadmap.md) |
 | How the code is organized | [docs/architecture.md](docs/architecture.md) |
 | Editable document format (JSON schema) | [docs/file-format.md](docs/file-format.md) |
-| How Skitch behaved (formats, constants, geometry) | [docs/reverse-engineering/findings.md](docs/reverse-engineering/findings.md) |
 | How the desktop UI should look and feel | [docs/design-review.md](docs/design-review.md) |
 
 ## Workflow
@@ -40,10 +39,19 @@ the title and commit rules (`.github/workflows/message-lint.yml`).
 
 ## Hard rules
 
-- **Clean room.** `re-work/` (decompiler output) and any copy of `Skitch.app` are reference material only. Never copy
-  Evernote code, decompiled code, images, sounds, fonts or the "Skitch" name/trademark
-  into the product. Use `findings.md` for behaviour, constants and formats only.
-- Never commit `re-work/` (it is in `.gitignore`) or any copy of `Skitch.app`.
+- **Clean room.** Nothing in the product may come from decompiled code: no code, constants,
+  formulas, algorithms, geometry or file-format details, and no images, sounds, fonts or
+  branding from Skitch.
+  - Do not open `re-work/`, `notes/` or any copy of `Skitch.app` while working on the
+    product. If they exist on your machine, they are private history, not a reference.
+  - Work from the behaviour described in this repository, public documentation and your
+    own testing. Cite the source of any published algorithm, and record how you chose
+    tuning values.
+  - If you have seen decompiled Skitch code or notes made from it, say so in the PR and
+    leave the areas they cover to someone who has not.
+  - Some existing code predates this rule. Roadmap task M5-8 replaces it; do not use it
+    as a model for new work.
+- Never commit `re-work/`, `notes/` (both are in `.gitignore`) or any copy of `Skitch.app`.
 - The core library must stay UI-free and platform-free: no Tauri, no OS APIs in `core`.
 - Do not lose user data: saving an editable file must always produce an image or PDF
   that opens in ordinary viewers.
