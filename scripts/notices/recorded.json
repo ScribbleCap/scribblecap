@@ -1,0 +1,12 @@
+[
+  {"crates": ["block2", "objc2", "objc2-encode", "objc2-foundation"], "license": "MIT", "files": ["objc2.txt"], "source": "https://raw.githubusercontent.com/madsmtm/objc2/master/LICENSE-MIT.txt"},
+  {"crates": ["objc2-app-kit", "objc2-cloud-kit", "objc2-core-data", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-image", "objc2-core-text", "objc2-core-video", "objc2-exception-helper", "objc2-image-io", "objc2-io-surface", "objc2-quartz-core", "objc2-screen-capture-kit", "objc2-uniform-type-identifiers", "objc2-web-kit", "dispatch2"], "license": "Zlib OR Apache-2.0 OR MIT", "files": ["objc2.txt"], "source": "https://raw.githubusercontent.com/madsmtm/objc2/master/LICENSE-MIT.txt"},
+  {"crates": ["alloc-stdlib"], "license": "BSD-3-Clause", "files": ["alloc-stdlib.txt"], "source": "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/master/LICENSE"},
+  {"crates": ["clipboard-win"], "license": "BSL-1.0", "files": ["clipboard-win.txt"], "source": "https://raw.githubusercontent.com/DoumanAsh/clipboard-win/master/LICENSE"},
+  {"crates": ["dlopen2", "dlopen2_derive"], "license": "MIT", "files": ["dlopen2.txt"], "source": "https://raw.githubusercontent.com/OpenByteDev/dlopen2/master/LICENSE"},
+  {"crates": ["libappindicator-sys"], "license": "Apache-2.0 OR MIT", "files": ["libappindicator.txt"], "source": "https://raw.githubusercontent.com/tauri-apps/libappindicator-rs/main/LICENSE-MIT"},
+  {"crates": ["selectors"], "license": "MPL-2.0", "files": ["MPL-2.0.txt"], "source": "https://www.mozilla.org/MPL/2.0/"},
+  {"crates": ["webview2-com", "webview2-com-macros"], "license": "MIT", "files": ["webview2-rs.txt"], "source": "https://raw.githubusercontent.com/wravery/webview2-rs/main/LICENSE"},
+  {"crates": ["webview2-com-sys"], "license": "MIT", "files": ["webview2-rs.txt", "webview2-loader.txt"], "source": "https://www.nuget.org/packages/Microsoft.Web.WebView2"},
+  {"crates": ["pdfium-render"], "license": "MIT OR Apache-2.0", "files": ["Apache-2.0.txt"], "source": "https://www.apache.org/licenses/LICENSE-2.0.txt"}
+]

@@ -1,0 +1,195 @@
+{
+  "format": "scribblecap/1",
+  "canvas": [
+    640,
+    360
+  ],
+  "elements": [
+    {
+      "id": "arrow",
+      "kind": "arrow",
+      "start": [
+        30.25,
+        40.5
+      ],
+      "end": [
+        140,
+        90
+      ],
+      "color": "#FF0000",
+      "width": 8
+    },
+    {
+      "id": "line",
+      "kind": "line",
+      "start": [
+        180,
+        40
+      ],
+      "end": [
+        280,
+        100
+      ],
+      "color": "#008080",
+      "width": 4
+    },
+    {
+      "id": "rect",
+      "kind": "rectangle",
+      "rect": [
+        20,
+        120,
+        90,
+        60
+      ],
+      "stroke": "#000000",
+      "width": 3
+    },
+    {
+      "id": "round",
+      "kind": "rectangle",
+      "rect": [
+        130,
+        120,
+        90,
+        60
+      ],
+      "stroke": "#000000",
+      "width": 3,
+      "cornerRadius": 14
+    },
+    {
+      "id": "ellipse",
+      "kind": "ellipse",
+      "rect": [
+        250,
+        120,
+        90,
+        60
+      ],
+      "stroke": "#000000",
+      "width": 3
+    },
+    {
+      "id": "marker",
+      "kind": "freehand",
+      "tool": "marker",
+      "points": [
+        [
+          30,
+          220
+        ],
+        [
+          60,
+          205
+        ],
+        [
+          90,
+          220
+        ]
+      ],
+      "color": "#FF0000",
+      "width": 7
+    },
+    {
+      "id": "highlight",
+      "kind": "freehand",
+      "tool": "highlighter",
+      "points": [
+        [
+          130,
+          220
+        ],
+        [
+          160,
+          205
+        ],
+        [
+          190,
+          220
+        ]
+      ],
+      "color": "#FFFF0066",
+      "width": 14
+    },
+    {
+      "id": "plain",
+      "kind": "text",
+      "origin": [
+        350,
+        30
+      ],
+      "text": "Readable",
+      "color": "#000000",
+      "fontSize": 18,
+      "wrapWidth": 180
+    },
+    {
+      "id": "bubble",
+      "kind": "text",
+      "style": "bubble",
+      "origin": [
+        350,
+        100
+      ],
+      "text": "Bubble",
+      "color": "#008080",
+      "fontSize": 18
+    },
+    {
+      "id": "label",
+      "kind": "text",
+      "style": "label",
+      "attachedTo": "rect",
+      "origin": [
+        350,
+        170
+      ],
+      "text": "Label",
+      "color": "#000000",
+      "fontSize": 18
+    },
+    {
+      "id": "stamp",
+      "kind": "stamp",
+      "center": [
+        390,
+        270
+      ],
+      "diameter": 48,
+      "stamp": "signal-check",
+      "tailAngle": 30
+    },
+    {
+      "id": "legacy",
+      "kind": "stamp",
+      "center": [
+        460,
+        270
+      ],
+      "diameter": 48,
+      "stamp": "approved"
+    },
+    {
+      "id": "unknown",
+      "kind": "stamp",
+      "center": [
+        530,
+        270
+      ],
+      "diameter": 48,
+      "stamp": "future"
+    },
+    {
+      "id": "step",
+      "kind": "step",
+      "center": [
+        590,
+        270
+      ],
+      "diameter": 42,
+      "number": 3,
+      "color": "#0000FF"
+    }
+  ]
+}

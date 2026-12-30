@@ -1,0 +1,22 @@
+name: Agent plugin
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r tests/agent-plugin/requirements.txt
+      - run: python tests/agent-plugin/validate.py
+      # The packaged example also runs through the real CLI in the existing
+      # macOS, Windows and Linux cargo test --workspace jobs.

@@ -1,0 +1,162 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    uses: ./.github/workflows/change-scope.yml
+
+  check:
+    needs: changes
+    if: ${{ !cancelled() }}
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-latest
+          - platform: windows
+            runner: windows-latest
+          - platform: macos
+            runner: macos-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Require successful change detection
+        if: needs.changes.result != 'success'
+        run: exit 1
+
+      - name: Documentation-only change
+        if: needs.changes.outputs.code == 'false'
+        run: echo 'Documentation-only change; build and tests are not needed.'
+
+      - name: Check out repository
+        if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+
+      - name: Install Linux system dependencies
+        if: needs.changes.outputs.code == 'true' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      # libheif and its codecs (HEIC read, AVIF read/write) for scribblecap-formats.
+      # vcpkg builds are slow on Windows, so its binary cache is kept between runs.
+      - name: Cache vcpkg binary packages
+        if: needs.changes.outputs.code == 'true' && runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: vcpkg-libheif-${{ runner.os }}-${{ hashFiles('.github/scripts/install-libheif.sh') }}
+
+      - name: Install libheif
+        if: needs.changes.outputs.code == 'true'
+        env:
+          VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg-binary-cache
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          .github/scripts/install-libheif.sh
+
+      # Before the UI steps: they build the core library for WebAssembly.
+      - name: Install pinned Rust toolchain (with the wasm32 target)
+        if: needs.changes.outputs.code == 'true'
+        run: rustup toolchain install
+
+      - name: Cache Rust dependencies and build output
+        if: needs.changes.outputs.code == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install pinned Node before bootstrapping pnpm
+        if: needs.changes.outputs.code == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ui/.node-version
+          package-manager-cache: false
+
+      - name: Install pnpm from the UI packageManager field
+        if: needs.changes.outputs.code == 'true'
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+          run_install: false
+
+      - name: Install Node and cache pnpm dependencies
+        if: needs.changes.outputs.code == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ui/.node-version
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Install checksum-pinned PDFium runtime
+        if: needs.changes.outputs.code == 'true'
+        run: python3 scripts/setup-pdfium.py
+
+      - name: Install UI dependencies
+        if: needs.changes.outputs.code == 'true'
+        run: pnpm --dir ui install --frozen-lockfile
+
+      - name: Check Tauri runtime and JavaScript API compatibility
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          node --test .github/scripts/tauri-versions.test.mjs
+          node ui/scripts/check-tauri-versions.mjs
+
+      - name: Test CI helper scripts
+        if: needs.changes.outputs.code == 'true' && runner.os == 'Linux'
+        run: node --test .github/scripts/*.test.cjs
+
+      # Catches a new dependency without a licence text before a release does.
+      - name: Check third-party notices
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          python3 -m unittest discover -s scripts
+          python3 scripts/third-party-notices.py --without-libheif
+
+      - name: Lint UI
+        if: needs.changes.outputs.code == 'true'
+        run: pnpm --dir ui lint
+
+      - name: Test UI
+        if: needs.changes.outputs.code == 'true'
+        run: pnpm --dir ui test
+
+      - name: Build UI for the Tauri app
+        if: needs.changes.outputs.code == 'true'
+        run: pnpm --dir ui build
+
+      - name: Check Rust formatting
+        if: needs.changes.outputs.code == 'true'
+        run: cargo fmt --all -- --check
+
+      - name: Lint Rust
+        if: needs.changes.outputs.code == 'true'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test Rust
+        if: needs.changes.outputs.code == 'true'
+        run: cargo test --workspace --locked
+
+      - name: Test native PDF rendering
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          export SCRIBBLECAP_PDFIUM_PATH="$(python3 -c 'import pathlib,platform; print(pathlib.Path("app/pdfium").resolve() / ({"Darwin":"lib/libpdfium.dylib","Windows":"bin/pdfium.dll","Linux":"lib/libpdfium.so"}[platform.system()]))')"
+          cargo test -p scribblecap-pdf --locked -- --ignored

@@ -1,0 +1,58 @@
+{
+  "format": "scribblecap/1",
+  "canvas": {
+    "width": 320,
+    "height": 200
+  },
+  "elements": [
+    {
+      "id": "box",
+      "kind": "rectangle",
+      "rect": {
+        "x": 20,
+        "y": 20,
+        "width": 130,
+        "height": 65
+      },
+      "stroke": "#E04040FF",
+      "width": 4
+    },
+    {
+      "id": "arrow",
+      "kind": "arrow",
+      "start": [
+        260,
+        150
+      ],
+      "end": [
+        155,
+        90
+      ],
+      "color": "#E04040FF",
+      "width": 5
+    },
+    {
+      "id": "label",
+      "kind": "text",
+      "style": "plain",
+      "origin": [
+        30,
+        115
+      ],
+      "text": "Review this area",
+      "color": "#202020FF",
+      "fontSize": 18
+    },
+    {
+      "id": "step",
+      "kind": "step",
+      "center": [
+        275,
+        35
+      ],
+      "number": 1,
+      "color": "#1977FFFF",
+      "diameter": 28
+    }
+  ]
+}

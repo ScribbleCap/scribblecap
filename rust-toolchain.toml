@@ -1,0 +1,6 @@
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
+# The editor UI loads the core library as WebAssembly.
+targets = ["wasm32-unknown-unknown"]

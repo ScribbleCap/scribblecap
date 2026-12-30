@@ -1,0 +1,31 @@
+[package]
+name = "scribblecap-formats"
+description = "ScribbleCap image formats and embedded editable documents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+scribblecap-core.workspace = true
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "tiff", "bmp", "gif"] }
+crc32fast = "1.5"
+# HEIC/HEIF/AVIF through the system libheif (>= 1.17): pkg-config on Linux/macOS,
+# vcpkg on Windows. See docs/raster-formats.md for codecs and licences.
+libheif-rs = { version = "3.0.0", default-features = false, features = ["v1_17"] }
+resvg = { version = "0.51.0", default-features = false, features = ["text", "system-fonts"] }
+
+# HEIC through the operating system's decoder when libheif has no HEVC decoder
+# (release builds ship none; see docs/raster-formats.md).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDictionary", "CFNumber", "CFString", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage", "CGColorSpace", "CGContext", "CGBitmapContext"] }
+objc2-image-io = { version = "0.3", default-features = false, features = ["std", "objc2-core-graphics", "CGImageSource", "CGImageProperties", "CGImageDestination"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell"] }
+
+[lints]
+workspace = true
