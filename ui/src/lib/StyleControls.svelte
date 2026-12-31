@@ -1,34 +1,46 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { Style } from './shapes';
-  /** `fixedColor` is set for stamps, whose artwork has its own colour: it is shown and the choices are disabled. */
-  let { style, fixedColor, disabled, change, extra }: { style: Style; fixedColor?: string; disabled: boolean; change: (style: Style) => void; extra?: Snippet } = $props();
-  let menu: HTMLDetailsElement;
-  function choose(next: Style) { change(next); menu.open = false; }
-  const colours = ['#e5194a', '#ff9500', '#ffcc00', '#34c759', '#007aff', '#af52de', '#ffffff', '#000000'];
+  /**
+   * The colour and size row. `done` runs after each pick, so the row can close.
+   * `fixedColor` is set for stamps, whose artwork has its own colour: the choices are disabled.
+   */
+  let { style, fixedColor, disabled, change, done, extra }: { style: Style; fixedColor?: string; disabled: boolean; change: (style: Style) => void; done: () => void; extra?: Snippet } = $props();
+  const colours = [
+    ['#e5194a', 'Pink'], ['#ff9500', 'Orange'], ['#ffcc00', 'Yellow'], ['#34c759', 'Green'],
+    ['#007aff', 'Blue'], ['#af52de', 'Purple'], ['#ffffff', 'White'], ['#000000', 'Black'],
+  ];
+  const sizes = [2, 4, 6, 10, 16];
+  const custom = $derived(!fixedColor && !colours.some(([color]) => color === style.color));
+  function choose(next: Style) { change(next); done(); }
 </script>
-<details bind:this={menu} class="style-controls">
-  <summary aria-label={fixedColor ? `Colour fixed for stamps, size ${style.width} px` : `Colour and size: ${style.color}, ${style.width} px`} title="Colour and size"><span class="swatch" style:background={fixedColor ?? style.color}></span><span class="size" style:height={`${Math.min(style.width, 10)}px`}></span></summary>
-  <div class="popover">
-    <fieldset disabled={disabled || !!fixedColor} aria-describedby={fixedColor ? 'fixed-colour-reason' : undefined}><legend>Annotation colour</legend>
-      {#if fixedColor}<p id="fixed-colour-reason" class="reason">Stamps have fixed colours. Size still applies.</p>{/if}
-      <div class="swatches">{#each colours as color (color)}
-        <button type="button" aria-label={`Colour ${color}`} aria-pressed={!fixedColor && style.color === color} style:background={color} onclick={() => choose({ ...style, color })}></button>
-      {/each}</div>
-      <label>Custom colour <input type="color" value={style.color} oninput={(event) => change({ ...style, color: event.currentTarget.value })} onchange={() => menu.open = false} /></label>
-    </fieldset>
-    <label>Stroke size <select disabled={disabled} value={style.width} onchange={(event) => choose({ ...style, width: Number(event.currentTarget.value) })}>
-      {#each [2, 4, 6, 10, 16] as size (size)}<option value={size}>{size} px</option>{/each}
-    </select></label>
-    {@render extra?.()}
-  </div>
-</details>
+<div class="style-row" id="style-row" role="group" aria-label="Style">
+  {@render extra?.()}
+  <fieldset disabled={disabled || !!fixedColor} aria-describedby={fixedColor ? 'fixed-colour-reason' : undefined}><legend>Colour</legend>
+    {#if fixedColor}<span id="fixed-colour-reason" class="reason">Stamps have fixed colours.</span>{/if}
+    {#each colours as [color, name] (color)}
+      <button type="button" class="swatch" aria-label={name} title={name} aria-pressed={!fixedColor && style.color === color} style:background={color} onclick={() => choose({ ...style, color })}></button>
+    {/each}
+    <label class="custom" class:chosen={custom}>Custom <input type="color" aria-label="Custom colour" value={style.color} oninput={(event) => change({ ...style, color: event.currentTarget.value })} onchange={done} /></label>
+  </fieldset>
+  <fieldset {disabled}><legend>Size</legend>
+    {#each sizes as size (size)}
+      <button type="button" class="size" aria-label={`Size ${size} px`} title={`${size} px`} aria-pressed={style.width === size} onclick={() => choose({ ...style, width: size })}><span style:height={`${size}px`}></span></button>
+    {/each}
+  </fieldset>
+</div>
 <style>
-  details { position: relative; } summary { cursor: pointer; padding: .4rem; display: flex; align-items: center; gap: .35rem; list-style: none; } summary::-webkit-details-marker { display: none; }
-  .swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); } .size { width: 16px; min-height: 2px; border-radius: 2px; background: var(--ink-2); }
-  .popover { position: absolute; top: 100%; right: 0; z-index: 6; display: grid; gap: .6rem; min-width: 15rem; padding: .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; }
-  fieldset { margin: 0; border: 1px solid var(--line); } label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-  .swatches { display: flex; gap: .2rem; margin: .5rem 0; } .swatches button { width: 24px; min-height: 24px; padding: 0; border: 1px solid GrayText; }
-  .reason { margin: .3rem 0; } fieldset:disabled .swatches button { opacity: .4; }
-  .swatches button[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .style-row { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 14px; padding: 6px 12px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 13px; }
+  fieldset { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+  legend { float: left; padding: 0; color: var(--ink-2); }
+  .swatch { width: 24px; min-height: 24px; padding: 0; border: 1px solid GrayText; border-radius: 50%; }
+  .size { display: grid; place-items: center; width: 34px; min-height: 28px; padding: 0; border-color: transparent; background: transparent; }
+  .size span { width: 20px; border-radius: 8px; background: currentColor; }
+  button[aria-pressed='true'], .custom.chosen { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .size[aria-pressed='true'] { color: var(--accent); outline-offset: -2px; }
+  .custom { display: flex; align-items: center; gap: 6px; padding: 0 4px; border-radius: 6px; }
+  .custom input { width: 30px; height: 24px; padding: 0; border: 0; background: none; }
+  @media (max-width: 860px) { .style-row { gap: 6px 10px; } .size { width: 28px; } legend { font-size: 12px; } }
+  .reason { color: var(--ink-2); }
+  fieldset:disabled .swatch { opacity: .4; }
 </style>

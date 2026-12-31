@@ -63,6 +63,14 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
+const styleButton = () => screen.getByRole('button', { name: /^Style:/ });
+const styleRow = () => screen.queryByRole('group', { name: 'Style' });
+/** Pick from the colour and size row, opening it first if it is closed. */
+async function pickStyle(name: string) {
+  if (!styleRow()) await fireEvent.click(styleButton());
+  await fireEvent.click(screen.getByRole('button', { name }));
+}
+
 describe('image shell', () => {
   it('starts with an accessible empty state and disabled zoom', () => {
     render(App);
@@ -276,8 +284,8 @@ describe('annotation tools', () => {
     const viewport = await openBig();
     await fireEvent.keyDown(window, { key: 'r' });
     await fireEvent.click(screen.getByRole('button', { name: 'Add annotation' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Colour #007aff' }));
-    await fireEvent.change(screen.getByLabelText('Stroke size'), { target: { value: '10' } });
+    await pickStyle('Blue');
+    await pickStyle('Size 10 px');
     await fireEvent.click(screen.getByRole('button', { name: 'Resize annotation' }));
     await fireEvent.click(screen.getByRole('button', { name: '1. rectangle' }));
     expect(document.activeElement).toBe(viewport);
@@ -307,16 +315,16 @@ describe('annotation tools', () => {
   });
   it('locks colour for stamps, shows their own colour and restores the chosen one', async () => {
     await openBig();
-    const preset = () => screen.getByRole('button', { name: 'Colour #007aff' }) as HTMLButtonElement;
-    const shown = () => document.querySelector<HTMLElement>('.style-controls summary .swatch')!.style.background;
-    const reason = 'Stamps have fixed colours. Size still applies.';
-    await fireEvent.click(preset());
+    const preset = () => screen.getByRole('button', { name: 'Blue' }) as HTMLButtonElement;
+    const shown = () => document.querySelector<HTMLElement>('.style-button .swatch')!.style.background;
+    const reason = 'Stamps have fixed colours.';
+    await pickStyle('Blue');
     expect(shown()).toBe('rgb(0, 122, 255)');
     await fireEvent.keyDown(window, { key: 's' });
     expect(preset().matches(':disabled')).toBe(true);
     expect(screen.getByLabelText('Custom colour').matches(':disabled')).toBe(true);
-    expect(screen.getByRole('group', { name: 'Annotation colour' }).getAttribute('aria-describedby')).toBe(screen.getByText(reason).id);
-    expect(screen.getByLabelText('Colour fixed for stamps, size 6 px')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Colour' }).getAttribute('aria-describedby')).toBe(screen.getByText(reason).id);
+    expect(screen.getByRole('button', { name: 'Style: colour fixed for stamps, size 6 px' })).toBeTruthy();
     // The toolbar shows the colour the core really paints for each artwork.
     for (const artwork of ['signal-check', 'signal-alert', 'signal-spark']) {
       await fireEvent.change(screen.getByLabelText('Stamp artwork'), { target: { value: artwork } });
@@ -324,10 +332,11 @@ describe('annotation tools', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Add annotation' }));
       await fireEvent.keyDown(window, { key: 'v' });
       expect(shown()).toBe(beforePlacing);
+      await fireEvent.click(styleButton());
       expect(preset().matches(':disabled')).toBe(true);
       await fireEvent.keyDown(window, { key: 's' });
     }
-    await fireEvent.change(screen.getByLabelText('Stroke size'), { target: { value: '10' } });
+    await pickStyle('Size 10 px');
     await fireEvent.keyDown(window, { key: 'r' });
     expect(preset().matches(':disabled')).toBe(false);
     expect(screen.queryByText(reason)).toBeNull();
@@ -399,6 +408,7 @@ describe('annotation tools', () => {
     await fireEvent.input(await screen.findByRole('textbox', { name: 'Annotation text' }), { target: { value: 'Hi' } });
     await fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
     // A label needs a shape under the pointer.
+    await fireEvent.click(styleButton());
     await fireEvent.change(screen.getByRole('combobox', { name: 'Text style' }), { target: { value: 'label' } });
     await click(viewport, [500, 250]);
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -555,15 +565,64 @@ describe('annotation tools', () => {
     const more = header.querySelector('.more-actions')!;
     for (const name of ['Canvas', 'Privacy']) expect(within(more as HTMLElement).getByText(name)).toBeTruthy();
     expect(within(more as HTMLElement).getByText(/^Annotations/)).toBeTruthy();
-    expect(header.querySelector('summary[aria-label^="Colour and size: #"]')).toBeTruthy();
+    expect(header.querySelector('.style-button[aria-label^="Style: colour #"]')).toBeTruthy();
+  });
+  it('opens the style row with a drawing tool and hides it after a pick', async () => {
+    const viewport = await openBig();
+    expect(styleRow()).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Arrow' }));
+    expect(styleRow()).toBeTruthy();
+    expect(styleButton().getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(screen.getByRole('button', { name: 'Green' }));
+    expect(styleRow()).toBeNull();
+    expect(document.activeElement).toBe(viewport);
+    expect(styleButton().getAttribute('aria-label')).toBe('Style: colour #34c759, size 6 px');
+    // The Style button brings it back and closes it again.
+    await fireEvent.click(styleButton());
+    expect(screen.getByRole('button', { name: 'Green' }).getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pink' }));
+    await fireEvent.click(styleButton());
+    expect(styleRow()).toBeNull();
+    await fireEvent.click(styleButton());
+    await fireEvent.click(screen.getByRole('button', { name: 'Size 16 px' }));
+    expect(styleRow()).toBeNull();
+    // Escape closes it first and returns to the button.
+    await fireEvent.click(styleButton());
+    await fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(styleRow()).toBeNull();
+    expect(document.activeElement).toBe(styleButton());
+  });
+  it('hides the style row when drawing starts and for tools without a style', async () => {
+    const viewport = await openBig();
+    await fireEvent.keyDown(window, { key: 'r' });
+    expect(styleRow()).toBeTruthy();
+    await drag(viewport, [220, 220], [320, 280]);
+    expect(styleRow()).toBeNull();
+    for (const key of ['v', 'x', 'p', 'c']) {
+      await fireEvent.keyDown(window, { key: 'm' });
+      expect(styleRow()).toBeTruthy();
+      await fireEvent.keyDown(window, { key });
+      expect(styleRow()).toBeNull();
+    }
   });
   it('keeps title-bar menus usable from the keyboard', async () => {
     await openBig();
     const header = document.querySelector('header.titlebar')!;
-    const shapes = header.querySelector<HTMLElement>('.shape-menu summary')!;
-    shapes.focus();
-    await fireEvent.keyDown(shapes, { key: 'ArrowRight' });
+    const text = screen.getByRole('button', { name: 'Text' });
+    text.focus();
+    await fireEvent.keyDown(text, { key: 'ArrowRight' });
+    // Arrowing onto a menu name neither opens it nor changes the tool.
+    const shapes = screen.getByLabelText('Shapes');
+    expect(document.activeElement).toBe(shapes);
+    expect(shapes.closest('details')!.open).toBe(false);
     expect(pressed()).toEqual(['Arrow']);
+    const line = within(shapes.closest('details')!).getByRole('button', { name: 'Line' });
+    await fireEvent.click(line);
+    expect(pressed()).toEqual(['Line']);
+    expect(document.activeElement).toBe(screen.getByLabelText('Shapes: Line'));
+    // After a mouse click the picture has focus, so tool keys keep working.
+    await fireEvent.click(within(shapes.closest('details')!).getByRole('button', { name: 'Ellipse' }), { detail: 1 });
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Image viewport' }));
     const more = header.querySelector<HTMLDetailsElement>('.more-actions')!; more.open = true;
     const canvas = within(more).getByText('Canvas'); canvas.focus();
     await fireEvent.keyDown(canvas, { key: 'Escape' });
@@ -580,10 +639,11 @@ describe('annotation tools', () => {
     const arrow = screen.getByRole('button', { name: 'Arrow' });
     arrow.focus();
     await fireEvent.keyDown(arrow, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Line' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Text' }));
     const input = screen.getByLabelText('Start X');
     await fireEvent.keyDown(input, { key: 'h' });
-    expect(pressed()).toEqual(['Line']);
+    expect(pressed()).toEqual(['Text']);
+    await fireEvent.keyDown(window, { key: 'Escape' });
     const details = input.closest('details')!; details.open = true;
     await fireEvent.keyDown(input, { key: 'Escape' });
     expect(details.open).toBe(false);
@@ -976,9 +1036,9 @@ describe('Crop tool (M5-14)', () => {
     await fireEvent.keyDown(window, { key: 'c', metaKey: true });
     await waitFor(() => expect(bridge.copyImage).toHaveBeenCalledOnce());
     expect(bar()).toBeNull();
-    const redact = screen.getByRole('button', { name: 'Redact' });
-    redact.focus();
-    await fireEvent.keyDown(redact, { key: 'ArrowRight' });
+    const hide = screen.getByLabelText('Hide');
+    hide.focus();
+    await fireEvent.keyDown(hide, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(tool());
     expect(bar()).toBeTruthy();
     await fireEvent.keyDown(tool(), { key: 'ArrowRight' });
@@ -1646,8 +1706,8 @@ describe('per-page PDF editing', () => {
     const viewport=await openPdf();
     await fireEvent.keyDown(window,{key:'r'});
     await fireEvent.click(screen.getByRole('button',{name:'Add annotation'}));
-    await fireEvent.click(screen.getByRole('button',{name:'Colour #007aff'}));
-    await fireEvent.change(screen.getByLabelText('Stroke size'),{target:{value:'10'}});
+    await pickStyle('Blue');
+    await pickStyle('Size 10 px');
     await fireEvent.click(screen.getByRole('button',{name:'Resize annotation'}));
     await fireEvent.click(screen.getByRole('button',{name:'1. rectangle'}));
     await fireEvent.keyDown(viewport,{key:'ArrowRight',shiftKey:true});

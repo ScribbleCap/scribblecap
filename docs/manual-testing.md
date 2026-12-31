@@ -123,7 +123,10 @@ Run on **macOS, Windows and Linux**.
   one row; no Tool select/Open/Paste buttons; More opens inside the window.
 - [ ] Privacy preview while zoomed and panned; Escape cancels it.
 - [ ] Crop (C): drag, handles and size label at 100% and zoomed, light and dark; title bar still one row at 800 px and 961 px.
-- [ ] Colour, size and Share menus close on outside click and Escape.
+- [ ] Tool and Share menus close on outside click and Escape.
+- [ ] Style row (M5-18): opens with a drawing tool, hides after a colour or size, after
+  drawing and on Escape; Style reopens it; the custom colour dialog works; the macOS
+  window buttons look centred in the title bar.
 - [ ] Status messages expire; errors stay until dismissed.
 - [ ] Press and release Shift while drawing, resizing and moving, pointer still: the
   shape straightens and returns at once ([editor.md](editor.md#tools)).

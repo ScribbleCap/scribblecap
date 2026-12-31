@@ -1,7 +1,7 @@
 <script lang="ts">
   import fontLicense from './licenses/NotoSans-OFL.txt?raw';
   import { titlebarMenus } from './lib/titlebar-menus';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { listen } from '@tauri-apps/api/event';
   import * as background from './lib/background';
@@ -9,6 +9,7 @@
   import AnnotationControls from './lib/AnnotationControls.svelte';
   import PrivacyControls from './lib/PrivacyControls.svelte';
   import StyleControls from './lib/StyleControls.svelte';
+  import ToolMenu from './lib/ToolMenu.svelte';
   import CanvasControls from './lib/CanvasControls.svelte';
   import { transformImage, type CanvasTransform } from './lib/canvas-transform';
   import CropBar from './lib/CropBar.svelte';
@@ -45,27 +46,33 @@
   const mod = mac ? '⌘' : 'Ctrl+';
   const TOOLS: { tool: Tool; label: string; key: string; icon: string }[] = [
     { tool: 'select', label: 'Select', key: 'V', icon: 'M5 3l13 8-6 1.5L9 19z' },
-    { tool: 'stamp', label: 'Stamp', key: 'S', icon: 'M5 20h14M7 16v-5l3-3V4h4v4l3 3v5z' },
-    { tool: 'step', label: 'Step counter', key: 'N', icon: 'M12 3a9 9 0 100 18 9 9 0 000-18M10 9l2-2v10M10 17h4' },
-    { tool: 'marker', label: 'Marker', key: 'M', icon: 'M3 19l5 2L21 8l-5-5zM12 7l5 5' },
-    { tool: 'highlighter', label: 'Highlighter', key: 'H', icon: 'M3 21h10M5 17l6-12 8 4-6 12z' },
     { tool: 'arrow', label: 'Arrow', key: 'A', icon: 'M4 20L18 6M10 5h9v9' },
-    { tool: 'line', label: 'Line', key: 'L', icon: 'M4 20L20 4' },
+    { tool: 'text', label: 'Text', key: 'T', icon: 'M5 6V4h14v2M12 4v16M9 20h6' },
     { tool: 'rectangle', label: 'Rectangle', key: 'R', icon: 'M4 6h16v12H4z' },
     { tool: 'roundedRectangle', label: 'Rounded rectangle', key: 'U', icon: 'M8 6h8a4 4 0 014 4v4a4 4 0 01-4 4H8a4 4 0 01-4-4v-4a4 4 0 014-4z' },
     { tool: 'ellipse', label: 'Ellipse', key: 'O', icon: 'M12 6c4.4 0 8 2.7 8 6s-3.6 6-8 6-8-2.7-8-6 3.6-6 8-6z' },
-    { tool: 'text', label: 'Text', key: 'T', icon: 'M5 6V4h14v2M12 4v16M9 20h6' },
+    { tool: 'line', label: 'Line', key: 'L', icon: 'M4 20L20 4' },
+    { tool: 'marker', label: 'Marker', key: 'M', icon: 'M3 19l5 2L21 8l-5-5zM12 7l5 5' },
+    { tool: 'highlighter', label: 'Highlighter', key: 'H', icon: 'M3 21h10M5 17l6-12 8 4-6 12z' },
+    { tool: 'step', label: 'Step counter', key: 'N', icon: 'M12 3a9 9 0 100 18 9 9 0 000-18M10 9l2-2v10M10 17h4' },
+    { tool: 'stamp', label: 'Stamp', key: 'S', icon: 'M5 20h14M7 16v-5l3-3V4h4v4l3 3v5z' },
   ];
-  /** Shape tools fold into one Shapes menu on narrow windows. */
-  const SHAPES: Tool[] = ['line', 'rectangle', 'roundedRectangle', 'ellipse'];
+  /** The toolbar shows three tools directly and the others in named menus. */
+  const SINGLE_TOOLS: Tool[] = ['select', 'arrow', 'text'];
+  const TOOL_MENUS: { label: string; tools: Tool[] }[] = [
+    { label: 'Shapes', tools: ['rectangle', 'roundedRectangle', 'ellipse', 'line'] },
+    { label: 'Draw', tools: ['marker', 'highlighter'] },
+    { label: 'Steps', tools: ['step', 'stamp'] },
+  ];
   const SHIFT_HINTS: Partial<Record<Tool, string>> = { arrow: '45° angles', line: '45° angles', rectangle: 'a square', roundedRectangle: 'a square', ellipse: 'a circle' };
   const toolTitle = (t: { tool: Tool; label: string; key: string }) => `${t.label} (${t.key})${SHIFT_HINTS[t.tool] ? `, hold Shift for ${SHIFT_HINTS[t.tool]}` : ''}`;
   const PRIVACY_TOOLS: { mode: 'pixelate' | 'redact'; label: string; key: string; icon: string }[] = [
-    { mode: 'pixelate', label: 'Pixelate', key: 'P', icon: 'M4 4h5v5H4zM9 9h6v6H9zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z' },
     { mode: 'redact', label: 'Redact', key: 'X', icon: 'M3 9h18v6H3z' },
+    { mode: 'pixelate', label: 'Pixelate', key: 'P', icon: 'M4 4h5v5H4zM9 9h6v6H9zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z' },
   ];
-  let shapesOpen = $state(false);
-  let shapesSummary = $state<HTMLElement>();
+  /** The colour and size row: picking a drawing tool opens it, a pick or a press on the picture closes it. */
+  let styleOpen = $state(false);
+  let styleButton = $state<HTMLButtonElement>();
   /** Screen pixels: how close the pointer must be to a shape or handle. */
   const HIT = 6, HANDLE = 8, CLICK = 3;
 
@@ -470,11 +477,18 @@
     apply(item.id, translate(item.shape, dx, dy));
     for (const label of labelsOf(item.id)) apply(label.id, translate(label.original, dx, dy));
   }
-  function chooseTool(next: Tool) { if (!gesture && !busy) { finishText(); privacyMode = null; crop = null; tool = next; toolStatus = `${next} tool selected`; } }
+  function chooseTool(next: Tool) { if (!gesture && !busy) { finishText(); privacyMode = null; crop = null; tool = next; styleOpen = next !== 'select'; toolStatus = `${next} tool selected`; } }
+  function choosePrivacy(mode: 'pixelate' | 'redact') { if (!gesture && !busy) { crop = null; privacyMode = mode; selected = null; styleOpen = false; } }
+  /** Opened from the keyboard, the row takes focus; the row comes later in the tab order. */
+  async function toggleStyle(event: MouseEvent) {
+    styleOpen = !styleOpen;
+    if (styleOpen && !event.detail) { await tick(); document.querySelector<HTMLElement>('#style-row :is(button, select, input):enabled')?.focus(); }
+  }
+  function closeStyle() { styleOpen = false; stage.focus(); }
   function startCrop() {
     if (cropBlocked) { outputStatus = `Crop: ${cropBlocked}.`; return; }
     if (gesture || crop) return;
-    finishText(); privacyMode = null; selected = null; cropHover = 'new'; crop = { rect: null };
+    finishText(); privacyMode = null; selected = null; styleOpen = false; cropHover = 'new'; crop = { rect: null };
   }
   function cancelCrop() { crop = null; outputStatus = 'Crop cancelled. Nothing changed.'; stage.focus(); }
   function changeStyle(next: typeof style) {
@@ -551,13 +565,15 @@
   }
   function toolbarKey(event: KeyboardEvent) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    // Only the row's own visible buttons rove; the Shapes summary and list keep normal keys.
-    const buttons = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)')].filter(b => getComputedStyle(b).display !== 'none');
-    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    // Buttons and menu names rove; the lists inside open menus keep normal keys.
+    const buttons = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(':scope > button:not(:disabled), :scope > details > summary:not([aria-disabled="true"])')];
+    const index = buttons.indexOf(event.target as HTMLElement);
     if (index < 0) return;
     event.preventDefault(); event.stopPropagation();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
-    buttons[next]?.focus(); buttons[next]?.click();
+    buttons[next]?.focus();
+    // Moving onto a menu does not open it; Enter or Space does.
+    if (buttons[next] instanceof HTMLButtonElement) buttons[next].click();
   }
   function toImage(event: PointerEvent): Pt {
     const bounds = stage.getBoundingClientRect();
@@ -584,6 +600,11 @@
     if (event.key === 'Escape' && event.target instanceof Element) {
       const details = event.target.closest<HTMLDetailsElement>('details[open]');
       if (details) { details.open = false; details.querySelector('summary')?.focus(); event.preventDefault(); return; }
+    }
+    if (event.key === 'Escape' && styleOpen) {
+      const inside = event.target instanceof Element && event.target.closest('#style-row');
+      styleOpen = false; if (inside) styleButton?.focus();
+      event.preventDefault(); return;
     }
     if (event.key === 'Escape') {
       if (gesture?.kind === 'privacy') {
@@ -620,7 +641,7 @@
       if (event.key === 'PageUp') { event.preventDefault(); changePdfPage(image.pdf.page - 1); }
       if (event.key === 'PageUp' || event.key === 'PageDown' || key === 'p' || key === 'x') return;
     }
-    if ((key === 'p' || key === 'x') && bridge.desktop) { event.preventDefault(); crop = null; privacyMode = key === 'p' ? 'pixelate' : 'redact'; selected = null; return; }
+    if ((key === 'p' || key === 'x') && bridge.desktop) { event.preventDefault(); choosePrivacy(key === 'p' ? 'pixelate' : 'redact'); return; }
     if (key === 'c' && !event.shiftKey) { event.preventDefault(); startCrop(); return; }
     if (event.key === '[' || event.key === ']') {
       event.preventDefault(); const sizes = [2, 4, 6, 10, 16]; const index = sizes.indexOf(style.width);
@@ -662,6 +683,7 @@
   }
   function down(event: PointerEvent) {
     if (busy || !image || !core || !event.isPrimary || (event.button !== 0 && event.button !== 1)) return;
+    styleOpen = false;
     // A click away from the text box only finishes typing.
     if (editing) { event.preventDefault(); finishText(); return; }
     stage.focus(); event.preventDefault(); stage.setPointerCapture(event.pointerId);
@@ -954,37 +976,30 @@
     <!-- Right: tools, then colour and size, then more, then share. -->
     <div class="right-actions">
       <div class="tools" role="toolbar" tabindex="-1" aria-label="Tools" onkeydown={toolbarKey}>
-        {#each TOOLS as t (t.tool)}
-          <button class="tool" class:shape-tool={SHAPES.includes(t.tool)} tabindex={drawing && tool === t.tool ? 0 : -1} aria-keyshortcuts={t.key} aria-label={t.label} aria-pressed={drawing && tool === t.tool} title={toolTitle(t)} disabled={!image || busy} onclick={() => chooseTool(t.tool)}>
+        {#each TOOLS.filter(t => SINGLE_TOOLS.includes(t.tool)) as t (t.tool)}
+          <button class="tool named" tabindex={drawing && tool === t.tool ? 0 : -1} aria-keyshortcuts={t.key} aria-label={t.label} aria-pressed={drawing && tool === t.tool} title={toolTitle(t)} disabled={!image || busy} onclick={() => chooseTool(t.tool)}>
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span class="tool-label">{t.label}</span>
           </button>
         {/each}
-        <details class="shape-menu" bind:open={shapesOpen}>
-          <summary class="tool" bind:this={shapesSummary} aria-label={`Shapes${SHAPES.includes(tool) ? `: ${TOOLS.find(t => t.tool === tool)?.label}` : ''}`} title="Shapes" class:active={drawing && SHAPES.includes(tool)}>
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={(TOOLS.find(t => t.tool === tool && SHAPES.includes(tool)) ?? TOOLS.find(t => t.tool === 'rectangle'))!.icon} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-          </summary>
-          {#if shapesOpen}<div class="shape-list">
-            {#each TOOLS.filter(t => SHAPES.includes(t.tool)) as t (t.tool)}
-              <button class="tool" aria-label={t.label} aria-pressed={drawing && tool === t.tool} title={toolTitle(t)} disabled={!image || busy} onclick={() => { chooseTool(t.tool); shapesOpen = false; shapesSummary?.focus(); }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              </button>
-            {/each}
-          </div>{/if}
-        </details>
-        {#each PRIVACY_TOOLS as p (p.mode)}
-          <button class="tool" tabindex={privacyMode === p.mode ? 0 : -1} aria-keyshortcuts={p.key} aria-label={p.label} aria-pressed={privacyMode === p.mode} title={`${p.label} (${p.key})`} disabled={!image || busy || !!image.pdf || !bridge.desktop} onclick={() => { if (!gesture && !busy) { crop = null; privacyMode = p.mode; selected = null; } }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={p.icon} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
-          </button>
+        {#each TOOL_MENUS as menu (menu.label)}
+          <ToolMenu label={menu.label} disabled={!image || busy} pick={(id) => chooseTool(id as Tool)} clicked={() => stage.focus()}
+            entries={TOOLS.filter(t => menu.tools.includes(t.tool)).map(t => ({ ...t, id: t.tool, title: toolTitle(t), active: drawing && tool === t.tool }))} />
         {/each}
+        <ToolMenu label="Hide" disabled={!image || busy || !!image.pdf || !bridge.desktop} reason={!bridge.desktop ? 'only in the desktop app' : image?.pdf ? 'not available for PDFs yet' : undefined}
+          pick={(id) => choosePrivacy(id as 'pixelate' | 'redact')} clicked={() => stage.focus()}
+          entries={PRIVACY_TOOLS.map(p => ({ ...p, id: p.mode, title: `${p.label} (${p.key})`, active: privacyMode === p.mode }))} />
         <!-- Arrowing along the toolbar only enters the mode; a click or a second press moves to the picture. -->
-        <button class="tool" tabindex={crop ? 0 : -1} aria-keyshortcuts="C" aria-label="Crop" aria-pressed={!!crop} title={cropBlocked ? `Crop: ${cropBlocked}` : 'Crop (C)'} disabled={!!cropBlocked} onclick={(event) => { const again = !!crop; startCrop(); if (crop && (again || event.detail)) stage.focus(); }}>
+        <button class="tool named" tabindex={crop ? 0 : -1} aria-keyshortcuts="C" aria-label="Crop" aria-pressed={!!crop} title={cropBlocked ? `Crop: ${cropBlocked}` : 'Crop (C)'} disabled={!!cropBlocked} onclick={(event) => { const again = !!crop; startCrop(); if (crop && (again || event.detail)) stage.focus(); }}>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v15h15M2 7h15v15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span class="tool-label">Crop</span>
         </button>
       </div>
-      <label class="compact-tools">Tool <select value={crop ? 'crop' : privacyMode ?? tool} disabled={!image || busy} onchange={(event) => { const v = event.currentTarget.value; if (v === 'crop') startCrop(); else if (v === 'pixelate' || v === 'redact') { if (!gesture && !image?.pdf) { crop = null; privacyMode = v; selected = null; } } else chooseTool(v as Tool); }}>{#each TOOLS as t (t.tool)}<option value={t.tool}>{t.label} ({t.key})</option>{/each}{#each PRIVACY_TOOLS as p (p.mode)}<option value={p.mode} disabled={!bridge.desktop || !!image?.pdf}>{p.label} ({p.key})</option>{/each}<option value="crop" disabled={!!cropBlocked}>Crop (C)</option></select></label>
-      <StyleControls {style} fixedColor={stampColor} disabled={!image || busy || !!gesture} change={changeStyle}>
-        {#snippet extra()}{#if tool === 'text'}<label class="text-style-choice">Text style <select bind:value={textStyle}><option value="plain">Plain</option><option value="bubble">Speech bubble</option><option value="label">Label on a shape</option></select></label>{/if}{#if tool === 'stamp'}<label class="stamp-choice">Stamp artwork <select bind:value={stamp}><option value="signal-check">Signal check</option><option value="signal-alert">Signal alert</option><option value="signal-spark">Signal spark</option></select></label>{/if}{/snippet}
-      </StyleControls>
+      <label class="compact-tools">Tool <select value={crop ? 'crop' : privacyMode ?? tool} disabled={!image || busy} onchange={(event) => { const v = event.currentTarget.value; if (v === 'crop') startCrop(); else if (v === 'pixelate' || v === 'redact') { if (!image?.pdf) choosePrivacy(v); } else chooseTool(v as Tool); }}>{#each TOOLS as t (t.tool)}<option value={t.tool}>{t.label} ({t.key})</option>{/each}{#each PRIVACY_TOOLS as p (p.mode)}<option value={p.mode} disabled={!bridge.desktop || !!image?.pdf}>{p.label} ({p.key})</option>{/each}<option value="crop" disabled={!!cropBlocked}>Crop (C)</option></select></label>
+      <button class="tool named style-button" bind:this={styleButton} aria-expanded={styleOpen} aria-controls={styleOpen ? 'style-row' : undefined} aria-label={stampColor ? `Style: colour fixed for stamps, size ${style.width} px` : `Style: colour ${style.color}, size ${style.width} px`} title="Style: colour and size" disabled={!image || busy || !!gesture} onclick={toggleStyle}>
+        <span class="current"><span class="swatch" style:background={stampColor ?? style.color}></span><span class="size" style:height={`${Math.min(style.width, 10)}px`}></span></span>
+        <span class="tool-label">Style</span>
+      </button>
       <details class="more-actions">
         <summary aria-label="More: canvas, annotations and privacy" title="More">⋯</summary>
         <div class="more-panel">
@@ -1010,6 +1025,11 @@
   {#if error}<div class="error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label="Dismiss error">×</button></div>{/if}
   {#if image?.pdf}<p class="privacy-notice">PDF annotations are session-only. Export each page as an image. PDF Save and privacy tools are not available yet.</p>{/if}
   <div class="workspace">
+    {#if styleOpen && image}
+      <StyleControls {style} fixedColor={stampColor} disabled={busy || !!gesture} change={changeStyle} done={closeStyle}>
+        {#snippet extra()}{#if tool === 'text'}<label class="text-style-choice">Text style <select bind:value={textStyle} onchange={closeStyle}><option value="plain">Plain</option><option value="bubble">Speech bubble</option><option value="label">Label on a shape</option></select></label>{/if}{#if tool === 'stamp'}<label class="stamp-choice">Stamp artwork <select bind:value={stamp} onchange={closeStyle}><option value="signal-check">Signal check</option><option value="signal-alert">Signal alert</option><option value="signal-spark">Signal spark</option></select></label>{/if}{/snippet}
+      </StyleControls>
+    {/if}
     {#if image?.pdf}<PdfPages info={image.pdf} busy={busy || !!gesture} select={changePdfPage} revision={pdfRevision} draw={drawPdfAnnotations} />{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (The viewport is focusable for keyboard editing and panning; toolbar buttons provide zoom.) -->
     <div class="viewport" bind:this={stage} role="region" aria-label="Image viewport" aria-describedby="viewport-help annotation-help" tabindex="0" style:cursor={image ? cursor : undefined} onwheel={onWheel} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onlostpointercapture={up} onpointerleave={() => hovering = false} ondblclick={onDoubleClick}>
@@ -1068,15 +1088,14 @@
   dialog pre { white-space: pre-wrap; font-size: 12px; }
   .compact-tools { display: none; }
   .right-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-  .shape-menu { display: none; position: relative; }
-  .shape-menu summary { list-style: none; cursor: pointer; }
-  .shape-menu summary::-webkit-details-marker { display: none; }
-  .shape-menu summary.active { color: var(--accent); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
-  .shape-list { position: absolute; top: 100%; left: 0; z-index: 6; display: flex; gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+  .right-actions :global(.tool.named) { display: grid; justify-items: center; align-content: center; gap: 1px; width: auto; min-width: 48px; min-height: 38px; padding: 2px 4px; }
+  .right-actions :global(.tool-label) { font-size: 11px; line-height: 1.2; }
+  .style-button[aria-expanded='true'] { color: var(--accent); background: var(--surface); border-color: var(--line); }
+  .current { display: flex; align-items: center; gap: 4px; height: 18px; }
+  .current .swatch { width: 16px; height: 16px; border: 1px solid GrayText; border-radius: 50%; }
+  .current .size { width: 12px; min-height: 2px; border-radius: 2px; background: currentColor; }
   /* Title-bar widths per breakpoint are worked out in docs/editor.md (Layout). */
   @media (max-width: 1250px) { .right-actions { gap: 4px; } .tools { gap: 2px; } }
-  @media (max-width: 1080px) { .tools .shape-tool { display: none; } .shape-menu { display: block; } }
-  @media (max-width: 960px) { main.pdf .tools { gap: 2px; } main.pdf .tools .tool { width: 30px; } }
   @media (max-width: 720px) { .tools { display: none; } .compact-tools { display: flex; gap: .3rem; align-items: center; } }
   .more-actions { position: relative; }
   .more-actions > summary { cursor: pointer; padding: .5rem; list-style: none; font-size: 18px; line-height: 1; }
@@ -1086,8 +1105,10 @@
   .share-actions { position: relative; }
   .share-actions summary { cursor: pointer; padding: .5rem; display: grid; place-items: center; list-style: none; }
   .share-actions summary::-webkit-details-marker { display: none; }
-  @media (max-width: 910px) {
-    .history-actions .tool, .tools .tool, main.pdf .tools .tool { width: 28px; }
+  @media (max-width: 1000px) {
+    .history-actions .tool { width: 28px; }
+    .right-actions :global(.tool.named) { min-width: 40px; padding-inline: 2px; }
+    .right-actions :global(.tool-label svg) { display: none; }
     .more-actions > summary, .share-actions summary { padding-inline: .3rem; }
   }
   .share-actions > div { position: absolute; top: 100%; right: 0; z-index: 5; display: grid; gap: .4rem; min-width: 9rem; padding: .5rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; }
