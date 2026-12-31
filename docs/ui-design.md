@@ -10,7 +10,8 @@ colours are the only loud things on screen. Layout and tool behaviour are in
 - Follow the system light or dark setting unless the user picks a theme.
 - Use the system accent colour for focus, the selected tool and selection handles. Pink
   is for annotations only.
-- Use quiet icon buttons in toolbars. No logo or app name in the window.
+- Use quiet buttons in toolbars, and show each tool's name under its icon. No logo or
+  app name in the window.
 - Show only the current platform's shortcut labels: ⌘O on macOS, Ctrl+O elsewhere.
 - Keep the canvas one colour per theme, darker than the window chrome, with a visible
   edge around the image.

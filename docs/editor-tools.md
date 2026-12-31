@@ -19,7 +19,7 @@ removed and adds no undo step; otherwise placing and typing are one step.
 Click existing text with the Text tool, or double-click it with Select, to edit it.
 While typing, tool keys, Delete and the undo shortcuts edit the text, not the canvas.
 
-The Text style choice in Colour and size picks the style for new text:
+The Text style choice in the style row picks the style for new text:
 
 - **Plain**: text with no outline (the default; `style` is omitted from the file).
 - **Speech bubble**: text in a filled bubble with a pointer.
@@ -78,7 +78,13 @@ Privacy requires the native desktop shell, as do save and clipboard output.
 
 ## Colour, size and native menus (M2-5)
 
-Style offers eight presets, a custom RGB colour and base widths 2, 4, 6, 10 and
+Picking a drawing tool opens the style row over the top of the picture, without moving
+the picture. Choosing a colour, size, text style or stamp hides it again, and so does
+pressing on the picture, Escape, or a tool without a style (Select, Hide, Crop). The
+**Style** button after Crop shows the current colour and size and opens or closes the
+row at any time; opened from the keyboard, the row takes focus.
+
+The row offers eight presets, a custom RGB colour and base widths 2, 4, 6, 10 and
 16 px. `[` / `]` decrease/increase the width. Arrow width is twice the base;
 highlighter width is four times it; stamp/step diameter is eight times it.
 Changing a style updates the selected annotation with an undo step and sets the
@@ -94,10 +100,12 @@ Text inputs retain native text editing rather than triggering canvas operations.
 
 ## Keyboard and screen-reader access (M5-3)
 
-The tool toolbar uses one Tab stop and Left/Right/Home/End navigation. Pixelate and
-Redact are tools in the same row. The window is at least 800 × 560 px; below 1080 px
-the shape tools fold into one Shapes menu, and below 720 px (for example with large
-text zoom) a labelled native Tool select replaces the icon row. Canvas, Annotations
+The tool toolbar uses one Tab stop and Left/Right/Home/End navigation. Select,
+Arrow, Text and Crop are buttons; related tools share a named menu: Shapes (rectangle,
+rounded rectangle, ellipse, line), Draw (marker, highlighter), Steps (step counter,
+stamp) and Hide (redact, pixelate). Arrow keys move onto a menu without opening it;
+Enter or Space opens it. The window is at least 800 × 560 px; below 720 px (for example
+with large text zoom) a labelled native Tool select replaces the tool row. Canvas, Annotations
 and the numeric Privacy controls are under the ⋯ More menu. Controls have visible
 focus outlines, accessible names and pressed states. Small windows reflow controls
 instead of clipping them; popovers scroll within the viewport.
@@ -145,8 +153,8 @@ cancels an active privacy drag. Detailed privacy guidance remains in More → Pr
 Transient output messages stay in the polite live region for four seconds. A new
 message restarts that timer; errors still require manual dismissal. Title-bar
 details menus close on outside pointer-down, Escape or opening another top-level
-menu. Preset/committed custom colour, size and Share choices close their menu;
-interacting with custom colour or numeric fields does not dismiss it prematurely.
+menu. Tool and Share choices close their menu. A preset, committed custom colour or
+size closes the style row; dragging inside the custom colour picker does not.
 When a native dialog or ARIA modal is open, its Escape handling takes precedence
 over title-bar menus, preserving the dialog's dismissal and focus behavior.
 

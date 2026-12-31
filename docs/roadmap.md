@@ -14,6 +14,8 @@ the steps are in [manual-testing.md](manual-testing.md).
 - **M5-14 Crop by dragging and one-click rotate** (to verify). See
   [editor.md](editor.md#crop-and-rotate).
 - **M5-17 Shift keeps shapes straight** (to verify). See [editor.md](editor.md#tools).
+- **M5-18 Named tools and a style row that hides** (to verify). See
+  [editor-tools.md](editor-tools.md#colour-size-and-native-menus-m2-5).
 
 ### Files and sharing
 

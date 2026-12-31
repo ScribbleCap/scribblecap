@@ -16,15 +16,15 @@ The visual rules are in [ui-design.md](ui-design.md).
   be dragged to move the window. Windows and Linux keep their native title bar above
   it for now. **Copy** sits directly before Share: after a successful copy by any
   route (button, Ctrl/⌘ C, Edit menu) it reads "Copied" with a check for 1.5 seconds.
-  Everything stays on one row down to the 800 px minimum window. Worst case, on macOS
-  (80 px left padding for the window buttons) with one more 34 px tool than today:
+  Every tool shows its name. Everything stays on one row down to the 800 px minimum
+  window. Measured in Chromium with the macOS layout (80 px left padding for the
+  window buttons):
 
   | Window width | Change | Row needs about |
   |---|---|---|
-  | 1250 px and below | Tighter gaps | 1064 px |
-  | 1080 px and below | Line, rectangles and ellipse fold into Shapes | 956 px |
-  | 980 px and below | Copy shows only its icon | 901 px |
-  | 910 px and below | 28 px tool buttons, tighter More and Share | 790 px |
+  | 1250 px and below | Tighter gaps | 965 px |
+  | 1000 px and below | Narrower tools without menu arrows, tighter More and Share | 840 px |
+  | 980 px and below | Copy shows only its icon | 785 px |
 
 - **Status bar:** file name and size on the left, Fit and zoom on the right. Short result
   messages (saved, copied, pixelated) appear before Fit for a few seconds, never over the
@@ -61,8 +61,9 @@ The visual rules are in [ui-design.md](ui-design.md).
   ⌘/Ctrl + scroll zooms.
 - Cursors follow the tool: crosshair for drawing, move over a shape with Select,
   grab/grabbing while panning.
-- Colour and size are chosen in Style. Defaults are pink `#e5194a`, 6 px outlines
-  and 12 px arrows; see [tool styles](editor-tools.md#colour-size-and-native-menus-m2-5).
+- Colour and size are chosen in the [style row](editor-tools.md#colour-size-and-native-menus-m2-5).
+  Defaults are pink `#e5194a`, 6 px outlines
+  and 12 px arrows.
 
 ## Crop and rotate
 
