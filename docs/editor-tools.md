@@ -130,7 +130,8 @@ accelerators in both text inputs and the viewport, OS colour dialogs, high contr
 
 The Signal set (check, alert, spark) is newly authored vector geometry in
 `crates/core/src/geometry/primitives.rs`. No outside images, paths, fonts or
-other artwork were used. The symbols, frames, proportions and colours are
+other artwork were used. Each badge is a solid circle with a thin white ring inside its
+edge and one upright symbol in the middle. The symbols, frames, proportions and colours are
 specified directly in code and covered by the `signal_stamps` rendering golden. See the
 [artwork provenance record](../assets/README.md) for sources and licensing.
 The product palette exposes only this new set; older stamp names remain readable
