@@ -7,6 +7,11 @@
 **Capture, scribble, share.** A fast, open-source app to annotate screenshots, images
 and PDFs on Linux, Windows and macOS.
 
+**[Website](https://scribblecap.github.io/)** ·
+[Try it in your browser](https://scribblecap.github.io/try/) ·
+[Discussions](https://github.com/ScribbleCap/scribblecap/discussions) ·
+[Roadmap](docs/roadmap.md)
+
 > 🚧 **Early development.** No packaged download yet; [try it from source](#try-it-from-source).
 > Follow the [roadmap](docs/roadmap.md) for progress.
 
@@ -123,7 +128,8 @@ than ScribbleCap.
 **Works today:** open, paste or drop an image; annotate; undo; copy, save and export;
 drag out; crop, resize and rotate; capture (macOS, Windows, X11; Wayland in progress).
 **Not yet:** PDF saving/redaction, installers, signed builds. Please report problems as
-[issues](https://github.com/ScribbleCap/scribblecap/issues).
+[issues](https://github.com/ScribbleCap/scribblecap/issues). For questions and ideas, start a
+[discussion](https://github.com/ScribbleCap/scribblecap/discussions).
 
 ## Why
 
