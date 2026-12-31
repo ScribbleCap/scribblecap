@@ -16,7 +16,6 @@
   import CropOverlay from './lib/CropOverlay.svelte';
   import { cropCursor, cropGrabAt, dragCrop, moveCrop, turnCrop, type CropGrab } from './lib/crop';
   import PdfPages from './lib/PdfPages.svelte';
-  import SvgDpiControl from './lib/SvgDpiControl.svelte';
   import CaptureMenu from './lib/CaptureMenu.svelte';
   import CopyButton from './lib/CopyButton.svelte';
   import SettingsPanel from './lib/SettingsPanel.svelte';
@@ -64,6 +63,7 @@
     { label: 'Draw', tools: ['marker', 'highlighter'] },
     { label: 'Steps', tools: ['step', 'stamp'] },
   ];
+  const toolLabel = (tool: Tool) => TOOLS.find(t => t.tool === tool)!.label;
   const SHIFT_HINTS: Partial<Record<Tool, string>> = { arrow: '45° angles', line: '45° angles', rectangle: 'a square', roundedRectangle: 'a square', ellipse: 'a circle' };
   const toolTitle = (t: { tool: Tool; label: string; key: string }) => `${t.label} (${t.key})${SHIFT_HINTS[t.tool] ? `, hold Shift for ${SHIFT_HINTS[t.tool]}` : ''}`;
   const PRIVACY_TOOLS: { mode: 'pixelate' | 'redact'; label: string; key: string; icon: string }[] = [
@@ -92,7 +92,9 @@
     noticesError = '';
     try { noticesText = await bridge.thirdPartyNotices(); } catch (cause) { noticesError = String(cause); }
   }
-  let busy = $state(false);
+  /** What the app is working on, shown over the picture; empty when it is ready for the next action. */
+  let working = $state('');
+  const busy = $derived(working !== '');
   let error = $state('');
   /** Short result messages, shown in the status bar for a few seconds. */
   let outputStatus = $state('');
@@ -188,7 +190,7 @@
     if (!core || !image || busy || gesture || image.editable || image.pdf) return;
     finishText();
     const current = image, previous = current.privacyRevision ?? 0;
-    busy = true; error = '';
+    working = 'Updating picture…'; error = '';
     let nativeChanged = false;
     try {
       const prepared = core.previewCanvas(request);
@@ -210,7 +212,7 @@
       view = fitViewport(next, area); fitted = true; updateClipping();
       outputStatus = state.changed ? 'Canvas changed. Undo restores it.' : 'Canvas unchanged.';
     } catch (cause) { if (nativeChanged) await bridge.restorePrivacy(previous).catch(report); report(cause); }
-    finally { if (alive) busy = false; }
+    finally { if (alive) working = ''; }
   }
   const cursor = $derived(
     gesture?.kind === 'pan' ? 'grabbing'
@@ -219,9 +221,9 @@
       : gesture?.kind === 'move' || (tool === 'select' && hovering) ? 'move'
       : tool === 'select' ? 'default' : tool === 'text' ? 'text' : 'crosshair');
 
-  async function load(action: () => Promise<LoadedImage | null>) {
+  async function load(action: () => Promise<LoadedImage | null>, message = 'Loading image…') {
     if (busy) return;
-    busy = true; error = '';
+    working = message; error = '';
     try {
       const next = await action();
       if (!next || !alive) return;
@@ -244,7 +246,7 @@
       document.title = `${next.name} — ScribbleCap`;
     } catch (cause) {
       if (alive) error = cause instanceof Error ? cause.message : String(cause);
-    } finally { if (alive) busy = false; }
+    } finally { if (alive) working = ''; }
   }
   function rasterCanvas(next: LoadedImage): HTMLCanvasElement {
     const result = document.createElement('canvas'); result.width = next.width; result.height = next.height;
@@ -253,7 +255,7 @@
   }
   async function privacyEdit(rect: [number, number, number, number], operation: 'pixelate' | 'redact') {
     if (!bridge.desktop || !image || image.pdf || !core || busy || gesture) return;
-    busy = true; error = '';
+    working = operation === 'redact' ? 'Redacting…' : 'Pixelating…'; error = '';
     const previous = image.privacyRevision ?? 0;
     let changed = false;
     try {
@@ -267,7 +269,7 @@
     } catch (cause) {
       if (changed) await bridge.restorePrivacy(previous).catch(report);
       report(cause);
-    } finally { if (alive) busy = false; }
+    } finally { if (alive) working = ''; }
   }
   /** Resolves true when the open image may be replaced: nothing unsaved, or the person chose Save… (and it saved) or Discard. */
   async function confirmReplace(): Promise<boolean> {
@@ -280,9 +282,9 @@
     return choice === 'discard';
   }
   /** Ask first, then replace the open image with whatever `action` brings in. */
-  async function replaceWith(action: () => Promise<LoadedImage | null>) {
+  async function replaceWith(action: () => Promise<LoadedImage | null>, message?: string) {
     if (busy || !(await confirmReplace()) || !alive) return;
-    await load(action);
+    await load(action, message);
   }
   function openImage() {
     if (bridge.desktop) void replaceWith(bridge.openImage);
@@ -296,7 +298,7 @@
   async function changePdfPage(page: number) {
     const info = image?.pdf;
     if (!info || !core || busy || gesture || page < 0 || page >= info.pages.length || page === info.page) return;
-    finishText(); commit(); busy = true; error = '';
+    finishText(); commit(); working = 'Loading page…'; error = '';
     try {
       const next = await bridge.pdfPage(info, page);
       if (!alive) return;
@@ -307,10 +309,10 @@
       tracker = pdfTrackers.get(page) ?? createDirtyTracker(); pdfTrackers.set(page, tracker);
       image = next; source = nextSource; view = fitViewport(next,area); fitted = true; syncDirty(); updateClipping();
     } catch (cause) { report(cause); }
-    finally { if (alive) busy = false; }
+    finally { if (alive) working = ''; }
   }
-  function startCapture(mode: capture.CaptureMode) { void replaceWith(() => capture.captureImage(mode)); }
-  function startTimer(seconds: number) { void replaceWith(() => capture.captureTimer(seconds)); }
+  function startCapture(mode: capture.CaptureMode) { void replaceWith(() => capture.captureImage(mode), 'Capturing…'); }
+  function startTimer(seconds: number) { void replaceWith(() => capture.captureTimer(seconds), 'Capturing…'); }
   async function clipboardImage() {
     if (bridge.desktop) return bridge.pasteImage();
     if (!navigator.clipboard?.read) throw new Error('Use your browser’s Paste command after copying an image.');
@@ -340,16 +342,16 @@
     }
   }
   /** Runs a share or save action; true when it ran without failing. */
-  async function output(action: (current: LoadedImage, document: string) => Promise<void>): Promise<boolean> {
+  async function output(message: string, action: (current: LoadedImage, document: string) => Promise<void>): Promise<boolean> {
     if (!image || !core || busy || gesture) return false;
     finishText(); commit();
-    busy = true; error = ''; outputStatus = '';
+    working = message; error = ''; outputStatus = '';
     try {
       if (!bridge.desktop) throw new Error('Image sharing and saving are available in the desktop app.');
       await action(image, core.document());
       return true;
     } catch (cause) { if (alive) report(cause); return false; }
-    finally { if (alive) busy = false; }
+    finally { if (alive) working = ''; }
   }
   function systemShare(event: MouseEvent) {
     const menu = (event.currentTarget as HTMLElement).closest('details');
@@ -357,17 +359,17 @@
     if (!bounds) return;
     const anchor = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
     if (menu) menu.open = false;
-    void output((image, document) => bridge.shareImage(image, document, anchor));
+    void output('Preparing to share…', (image, document) => bridge.shareImage(image, document, anchor));
   }
   /** A new object after each successful copy, for the Copy button's feedback; cleared once another picture is shown. */
   let copied = $state.raw<object | null>(null);
   $effect(() => { if (image) copied = null; });
-  function copyImage() { void output(async (image, document) => { copied = null; await bridge.copyImage(image, document); if (alive) { outputStatus = 'Image copied'; copied = {}; } }); }
+  function copyImage() { void output('Copying…', async (image, document) => { copied = null; await bridge.copyImage(image, document); if (alive) { outputStatus = 'Image copied'; copied = {}; } }); }
   /** True only when a file was written; a cancelled dialog or a failure is false. Export is not a Save. */
   async function saveImage(saveAs = false, flat = false): Promise<boolean> {
     if (image?.pdf && !flat) { error = 'PDF saving is not available yet. Use Export flat for an image of this annotated page.'; return false; }
     let saved = false;
-    await output(async (current, document) => {
+    await output(flat ? 'Exporting…' : 'Saving…', async (current, document) => {
       const name = await bridge.saveImage(current, document, saveAs, flat);
       if (!name || !alive) return;
       saved = true;
@@ -380,7 +382,7 @@
   function dragImage() {
     const current = { id: null as number | null, cancelled: false };
     shareGesture = current;
-    void output(async (image, document) => {
+    void output('Preparing image…', async (image, document) => {
       const id = await bridge.beginDrag();
       current.id = id;
       if (current.cancelled || !alive) { await bridge.cancelDrag(id); return; }
@@ -438,7 +440,7 @@
   async function travel(direction: 'undo' | 'redo') {
     if (!core || !image || gesture || busy) return;
     commit(); // a nudge whose arrow key is still down is its own step, here and in the dirty tracker
-    busy = true;
+    working = direction === 'undo' ? 'Undoing…' : 'Redoing…';
     let changed = false;
     const previousRevision = image.privacyRevision ?? 0;
     let backgroundChanged = false;
@@ -469,7 +471,7 @@
       if (backgroundChanged && bridge.desktop) await bridge.restorePrivacy(previousRevision).catch(report);
       if (changed) { const rolledBack = direction === 'undo' ? core.redo() : core.undo(); ({ canUndo,canRedo } = rolledBack); }
       report(cause);
-    } finally { if (alive) busy = false; }
+    } finally { if (alive) working = ''; }
   }
   function nudge(dx: number, dy: number) {
     const item = items.find(item => item.id === selected);
@@ -477,7 +479,7 @@
     apply(item.id, translate(item.shape, dx, dy));
     for (const label of labelsOf(item.id)) apply(label.id, translate(label.original, dx, dy));
   }
-  function chooseTool(next: Tool) { if (!gesture && !busy) { finishText(); privacyMode = null; crop = null; tool = next; styleOpen = next !== 'select'; toolStatus = `${next} tool selected`; } }
+  function chooseTool(next: Tool) { if (!gesture && !busy) { finishText(); privacyMode = null; crop = null; tool = next; styleOpen = next !== 'select'; toolStatus = `${toolLabel(next)} tool selected`; } }
   function choosePrivacy(mode: 'pixelate' | 'redact') { if (!gesture && !busy) { crop = null; privacyMode = mode; selected = null; styleOpen = false; } }
   /** Opened from the keyboard, the row takes focus; the row comes later in the tab order. */
   async function toggleStyle(event: MouseEvent) {
@@ -846,11 +848,12 @@
           } finally {quitting=false;}
           return;
         }
+        if (action.kind === 'settings' && settingsOpen) return;
         if (busy || modal) { error='Finish the current action before starting another background request.'; return; }
         if (action.kind === 'settings') { settingsOpen=true; return; }
         if (action.kind === 'capture') {
           if (dirty) await background.showEditor().catch(report);
-          await replaceWith(() => background.backgroundCapture(action.mode,action.delay));
+          await replaceWith(() => background.backgroundCapture(action.mode,action.delay), 'Capturing…');
         }
       }).then(stop => { if(mounted) {stops.push(stop);void background.backgroundReady().catch(report);}else stop(); }).catch(report);
       subscribe('capture-ready', () => { void load(capture.captureResult); });
@@ -1004,7 +1007,7 @@
         <summary aria-label="More: canvas, annotations and privacy" title="More">⋯</summary>
         <div class="more-panel">
           <CanvasControls image={image?.pdf ? null : image} pdf={!!image?.pdf} busy={busy || !!gesture} preview={previewCanvas} apply={transformCanvas} dialogChanged={(open) => canvasDialog = open} />
-          <AnnotationControls {items} {selected} {tool} disabled={!image || busy || !!gesture} add={addByKeyboard} select={selectByKeyboard} resize={resizeByKeyboard} />
+          <AnnotationControls {items} {selected} {tool} toolLabel={toolLabel(tool)} disabled={!image || busy || !!gesture} add={addByKeyboard} select={selectByKeyboard} resize={resizeByKeyboard} />
           <PrivacyControls {image} disabled={!!image?.pdf || busy || !!gesture || !bridge.desktop} apply={privacyEdit} />
         </div>
       </details>
@@ -1051,14 +1054,14 @@
     <span class="visually-hidden" aria-live="polite">{toolStatus}</span>
     {#if image && bridge.desktop && !crop}<button class="drag-out" disabled={busy} style:left={`${Math.max(8, Math.min(area.width - 120, view.x + image.width * view.scale - 112))}px`} style:top={`${Math.max(8, Math.min(area.height - 48, view.y + image.height * view.scale))}px`} onpointerdown={(event) => { if (event.button === 0) { event.preventDefault(); dragImage(); } }} onclick={(event) => { if (event.detail === 0) copyImage(); }} aria-label="Drag image out; Enter copies the image" title="Drag this image into another app; Enter copies"><img src={thumbnail} alt="" draggable="false" /><span>Drag out</span></button>{/if}
     <span class="visually-hidden" aria-live="polite">{items.length} annotations. {selected ? `Selected annotation ${items.findIndex(item => item.id === selected) + 1}` : 'No annotation selected'}.</span>
-    {#if busy}<div class="loading" role="status">Loading image…</div>{/if}
+    {#if busy}<div class="loading" role="status">{working}</div>{/if}
   </div>
   <footer class="statusbar">
     <span class="file-info" title={image?.name}>{image ? image.name : 'No image open'}</span>
     {#if image}<span class="dimensions">{image.width.toLocaleString()} × {image.height.toLocaleString()} px</span>{/if}
     <span id="viewport-help" class="visually-hidden">{image?.pdf ? 'Draw annotations on this PDF page. Use Annotations for keyboard creation, selection and resizing. Hold Space to pan. Arrow keys move the selection. PageUp and PageDown change pages. PDF Save and privacy tools are unavailable.' : image ? 'Drag to draw. Privacy tools edit the background and keep session undo. Use Annotations for keyboard creation, selection and resizing; Privacy for numeric regions; Canvas for exact crops. Press C to crop. Hold Space to pan. Arrow keys move the selection.' : `${mod}O to open, ${mod}V to paste.`}</span>
-    {#if bridge.desktop}<SvgDpiControl disabled={busy} />{/if}
-    <button class="notices-link" onclick={() => void showNotices()}>Third-party notices</button>
+    <!-- The desktop app has these in Settings, which the browser version lacks. -->
+    {#if !bridge.desktop}<button onclick={() => void showNotices()}>Third-party notices</button>{/if}
     <span class="output-status" role="status" aria-live="polite" title={outputStatus || undefined}>{outputStatus}</span>
     <div class="zoom-actions" aria-label="Zoom controls">
       <button onclick={fit} disabled={!image} title={`Fit image (${mod}0)`}>Fit</button>
@@ -1079,7 +1082,7 @@
     <form method="dialog"><button>Close notices</button></form>
   </dialog>
   {#if prompt}<UnsavedPrompt choose={prompt} pdf={!!image?.pdf} />{/if}
-  {#if settingsOpen}<SettingsPanel close={() => settingsOpen = false} changed={preferencesChanged} />{/if}
+  {#if settingsOpen}<SettingsPanel close={() => settingsOpen = false} changed={preferencesChanged} notices={() => void showNotices()} />{/if}
   <input class="file-input" bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/tiff,image/bmp,image/gif" aria-label="Choose an image" onchange={() => { const file = fileInput.files?.[0]; if (file) void load(() => bridge.browserImage(file, file.name)); fileInput.value = ''; }} />
 </main>
 

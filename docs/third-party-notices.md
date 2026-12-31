@@ -2,7 +2,7 @@
 
 Every installer contains `notices/THIRD-PARTY-NOTICES.txt`, with the licence texts and
 copyright notices of all the software in it. The app shows the same file under
-**Third-party notices**. It is generated for each build, never edited by hand.
+**Settings → Third-party notices**. It is generated for each build, never edited by hand.
 
 ## What is in it
 

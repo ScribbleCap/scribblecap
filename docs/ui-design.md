@@ -9,7 +9,8 @@ colours are the only loud things on screen. Layout and tool behaviour are in
 
 - Follow the system light or dark setting unless the user picks a theme.
 - Use the system accent colour for focus, the selected tool and selection handles. Pink
-  is for annotations only.
+  is for annotations only: the main button of a screen or dialog uses the accent colour,
+  and Capture in the title bar is a quiet button.
 - Use quiet buttons in toolbars, and show each tool's name under its icon. No logo or
   app name in the window.
 - Show only the current platform's shortcut labels: ⌘O on macOS, Ctrl+O elsewhere.
@@ -28,9 +29,13 @@ Prefer CSS system colours (`AccentColor`, `Canvas`, `CanvasText`).
 | `--chrome` | `#ECECEE` | `#2A2A2D` | Title bar and toolbar |
 | `--stage` | `#D9DADD` | `#1C1C1E` | Area behind the image |
 | `--ink` | `#1D1D1F` | `#ECECEE` | Interface text |
-| `--ink-2` | `#6E6E73` | `#98989D` | Secondary text, inactive icons |
+| `--hover` | `#E3E3E6` | `#3A3A3E` | Tool group background, hovered buttons |
+| `--ink-2` | `#5E5E63` | `#A8A8AD` | Secondary text, inactive icons |
 | `--accent` | `AccentColor` (fallback `#0A64D8`) | same | Focus, selected tool, handles |
 | `--mark` | `#E5194A` | `#FF3A68` | Default annotation colour |
+
+`--ink-2` keeps a contrast of at least 4.5:1 on every background it can sit on
+(`ui/src/contrast.test.ts` checks this).
 
 ## Type
 

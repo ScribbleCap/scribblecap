@@ -62,6 +62,8 @@ Run on **macOS, Windows and Linux**.
 - [ ] Hide/show the Dock icon; close to menu bar; Show editor.
 - [ ] Dock click reopens and focuses a hidden or minimized editor.
 - [ ] Cmd+Q with clean and with unsaved images: Save / Discard / Cancel.
+- [ ] Cmd+, and ScribbleCap → Settings… open Settings, also with the editor hidden;
+  pressing Cmd+, again changes nothing.
 - [ ] Cmd+Q and ScribbleCap → Quit ScribbleCap with unsaved work, also with Settings
   open: one prompt; Cmd+Q again while it shows adds no second prompt; Cancel keeps
   the work and a later Cmd+Q asks again.
@@ -137,7 +139,7 @@ Run on **macOS, Windows and Linux**.
 - [ ] Draft has macOS arm64 + x86_64, Windows MSI, AppImage and `.deb`.
 - [ ] Install each one; open, annotate, copy, save, reopen. Record OS versions.
 - [ ] AppImage and `.deb` tested separately.
-- [ ] **Third-party notices** in each installed app opens the full list, including libheif
+- [ ] **Settings → Third-party notices** in each installed app opens the full list, including libheif
   and aom; the draft has `libheif-<version>-source.tar.gz` (M5-9).
 - [ ] Replace libheif in each installed app and open and export an AVIF file (M5-9,
   [steps](third-party-notices.md#replacing-libheif)).

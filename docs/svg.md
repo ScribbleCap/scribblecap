@@ -13,7 +13,7 @@ writes a plain PNG. The source SVG is never written.
 | Features | `text` and `system-fonts` only (no `memmap-fonts`, no `raster-images`) | SVG text renders with installed fonts. No memory-mapped font files. Embedded `data:` PNG images and nested SVGs still work, because `tiny-skia` decodes PNG itself. Embedded JPEG, GIF and WebP images are skipped. |
 | Vector or raster | **Rasterise on open** | Every tool (privacy edits, crop, rotate, export, editable PNG) already works on a raster background. Keeping vectors would need a new background kind in the document format and in every renderer. |
 | Document format | **No change, no version bump** | The background is stored as the PNG resource it became. The DPI only matters at open time, so it is not stored. Reopening the editable PNG gives the same pixels. |
-| DPI | Chosen in the status bar (**SVG** menu): 0.75×, 1×, 1.5×, 2×, 3× or 4× (72–384 DPI). The default is 2× (192 DPI), sharp on high-density screens. | 96 DPI maps one SVG user unit (a CSS pixel) to one image pixel. Absolute units (`in`, `mm`, `pt`) scale too: a `1in` wide SVG at 300 DPI is 300 pixels wide. The choice is remembered on this device and applies to the next SVG. |
+| DPI | Chosen in **Settings → SVG resolution**: 0.75×, 1×, 1.5×, 2×, 3× or 4× (72–384 DPI). The default is 2× (192 DPI), sharp on high-density screens. | 96 DPI maps one SVG user unit (a CSS pixel) to one image pixel. Absolute units (`in`, `mm`, `pt`) scale too: a `1in` wide SVG at 300 DPI is 300 pixels wide. The choice is remembered on this device and applies to the next SVG. |
 
 ## API (`scribblecap-formats`)
 
