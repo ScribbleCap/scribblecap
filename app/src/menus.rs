@@ -6,11 +6,17 @@ use tauri::{
 };
 
 const QUIT: &str = "quit";
+const SETTINGS: &str = "settings";
 
 /// Menu items handled in Rust. The page ignores `shell-menu` while a dialog is
-/// open, and Quit must work then too.
+/// open, and Quit must work then too. Settings takes the tray's route, which also
+/// brings back a hidden editor.
 fn background_action(id: &str) -> Option<Action> {
-    (id == QUIT).then_some(Action::Quit)
+    match id {
+        QUIT => Some(Action::Quit),
+        SETTINGS => Some(Action::Settings),
+        _ => None,
+    }
 }
 
 pub fn install(app: &App) -> tauri::Result<()> {
@@ -44,12 +50,15 @@ pub fn install(app: &App) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     let quit = item(QUIT, "Quit ScribbleCap", Some("CmdOrCtrl+Q"))?;
     #[cfg(target_os = "macos")]
+    let settings = item(SETTINGS, "Settings…", Some("CmdOrCtrl+,"))?;
+    #[cfg(target_os = "macos")]
     let application = Submenu::with_items(
         app,
         "ScribbleCap",
         true,
         &[
             &PredefinedMenuItem::about(app, None, None)?,
+            &settings,
             &PredefinedMenuItem::hide(app, None)?,
             &quit,
         ],
@@ -91,10 +100,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_quit_bypasses_the_page() {
+    fn only_quit_and_settings_are_handled_in_rust() {
         assert_eq!(background_action(QUIT), Some(Action::Quit));
-        // Tray events reach this handler as well; the tray requests its own Quit.
-        for id in ["open", "save", "paste", "bg-quit", ""] {
+        assert_eq!(background_action(SETTINGS), Some(Action::Settings));
+        // Tray events reach this handler as well; the tray requests its own actions.
+        for id in ["open", "save", "paste", "bg-quit", "bg-settings", ""] {
             assert_eq!(background_action(id), None, "{id}");
         }
     }

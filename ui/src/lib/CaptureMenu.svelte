@@ -41,11 +41,11 @@
 </script>
 <svelte:window onpointerdown={(event) => { if (open && !root.contains(event.target as Node)) close(); }} />
 <div class="capture" bind:this={root}>
-  <button class="primary main" disabled={busy} title="Capture a region" onclick={() => capture('region')}>
+  <button class="main" disabled={busy} title="Capture a region" onclick={() => capture('region')}>
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /><circle cx="12" cy="12" r="2.5" fill="currentColor" /></svg>
     Capture
   </button>
-  <button class="primary more" aria-label="Capture options" aria-haspopup="menu" aria-expanded={open} disabled={busy} bind:this={toggle} onclick={toggleMenu}>
+  <button class="more" aria-label="Capture options" aria-haspopup="menu" aria-expanded={open} disabled={busy} bind:this={toggle} onclick={toggleMenu}>
     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
   </button>
   {#if open}
@@ -67,7 +67,7 @@
 <style>
   .capture { position: relative; display: flex; }
   .main { display: inline-flex; align-items: center; gap: .35rem; border-top-right-radius: 0; border-bottom-right-radius: 0; }
-  .more { min-width: 0; padding: 0 .5rem; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid rgb(255 255 255 / .35); }
+  .more { min-width: 0; padding: 0 .5rem; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; }
   .menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; display: grid; min-width: 11rem; padding: .3rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
   .menu button { justify-content: flex-start; text-align: left; border-color: transparent; background: transparent; }
   .menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--hover); }

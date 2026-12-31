@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import SettingsPanel from './SettingsPanel.svelte';
 import { backgroundStatus,setBackgroundSettings } from './background';
 import { chooseCaptureFolder, getSettings, setAutoSave } from './capture';
+import { DEFAULT_SVG_DPI, SVG_DPI_CHOICES, setSvgDpi, svgDpi } from './svg-dpi';
 import { DEFAULT_PREFERENCES, resetSettings, setPreferences } from './settings';
 
 vi.mock('@tauri-apps/api/event',()=>({listen:vi.fn().mockResolvedValue(vi.fn())}));
@@ -125,4 +126,23 @@ it('resets every setting only after a confirmation', async () => {
   expect(resetSettings).toHaveBeenCalledOnce();
   expect((screen.getByLabelText('Theme') as HTMLSelectElement).value).toBe('system');
   expect(changed).toHaveBeenCalledWith(DEFAULT_PREFERENCES);
+});
+it('remembers the SVG resolution, and a reset restores it', async () => {
+  setSvgDpi(96);
+  render(SettingsPanel, { close: vi.fn() });
+  const picker = screen.getByLabelText('SVG resolution') as HTMLSelectElement;
+  expect(picker.value).toBe('96');
+  expect(Array.from(picker.options, option => Number(option.value))).toEqual(SVG_DPI_CHOICES.map(choice => choice.dpi));
+  await fireEvent.change(picker, { target: { value: '384' } });
+  expect(svgDpi()).toBe(384);
+  await fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults…' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  await waitFor(() => expect(svgDpi()).toBe(DEFAULT_SVG_DPI));
+  expect(picker.value).toBe(String(DEFAULT_SVG_DPI));
+});
+it('opens the third-party notices', async () => {
+  const notices = vi.fn();
+  render(SettingsPanel, { close: vi.fn(), notices });
+  await fireEvent.click(screen.getByRole('button', { name: 'Third-party notices' }));
+  expect(notices).toHaveBeenCalledOnce();
 });

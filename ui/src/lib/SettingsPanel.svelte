@@ -4,7 +4,11 @@
   import { onMount } from 'svelte';
   import { chooseCaptureFolder, getSettings, setAutoSave, type CaptureSettings } from './capture';
   import { applyTheme, preferencesOf, resetSettings, setPreferences, DEFAULT_PREFERENCES, TOOL_WIDTHS, type AppSettings, type Preferences } from './settings';
-  let { close, changed }: { close: () => void; changed?: (preferences: Preferences) => void } = $props();
+  import { DEFAULT_SVG_DPI, SVG_DPI_CHOICES, setSvgDpi, svgDpi } from './svg-dpi';
+  let { close, changed, notices }: { close: () => void; changed?: (preferences: Preferences) => void; notices?: () => void } = $props();
+  /** Kept on this device by svg-dpi.ts, not in the settings file. */
+  let dpi = $state(svgDpi());
+  function chooseDpi(next: number) { setSvgDpi(next); dpi = next; }
   let settings = $state<CaptureSettings>({ captureFolder: null, autoSave: false });
   let preferences = $state<Preferences>({ ...DEFAULT_PREFERENCES });
   let confirmReset = $state(false);
@@ -21,7 +25,7 @@
   }
   async function reset() {
     confirmReset = false; error = '';
-    try { adopt(await resetSettings()); applyTheme(preferences.theme); changed?.(preferences); status = await backgroundStatus(); }
+    try { adopt(await resetSettings()); chooseDpi(DEFAULT_SVG_DPI); applyTheme(preferences.theme); changed?.(preferences); status = await backgroundStatus(); }
     catch (cause) { fail(cause); }
   }
   let error = $state('');
@@ -77,6 +81,11 @@
       <select id="tool-width" value={preferences.toolWidth} onchange={(event) => prefer({ toolWidth: Number(event.currentTarget.value) })}>
         {#each TOOL_WIDTHS as size (size)}<option value={size}>{size} px</option>{/each}
       </select></div>
+    <h3>Opening</h3>
+    <div class="setting"><div><label for="svg-resolution"><strong>SVG resolution</strong></label><span id="svg-hint" class="wrap">Used for the next SVG you open, drop or paste.</span></div>
+      <select id="svg-resolution" aria-describedby="svg-hint" value={dpi} onchange={(event) => chooseDpi(Number(event.currentTarget.value))}>
+        {#each SVG_DPI_CHOICES as choice (choice.dpi)}<option value={choice.dpi}>{choice.label}</option>{/each}
+      </select></div>
     <h3>Saving</h3>
     <div class="setting"><div><label for="export-format"><strong>Default export format</strong></label><span id="export-hint" class="wrap">Export opens on this format. Save always writes an editable PNG.</span></div>
       <select id="export-format" aria-describedby="export-hint" value={preferences.exportFormat} onchange={(event) => prefer({ exportFormat: event.currentTarget.value as Preferences['exportFormat'] })}>
@@ -110,6 +119,8 @@
       {#if status.platform==='macos'}<div class="setting"><label for="hide-dock">Hide Dock icon</label><input id="hide-dock" type="checkbox" checked={hideDock && preferences.showTrayIcon} disabled={!status.trayAvailable || !preferences.showTrayIcon || saving} onchange={(event)=>hideDock=event.currentTarget.checked} /></div>{/if}
       <button type="submit" disabled={saving}>Apply background settings</button>
     </form>
+    <h3>About</h3>
+    <div class="setting"><span class="wrap">Licences of the software in ScribbleCap.</span><button onclick={notices}>Third-party notices</button></div>
     <div class="row">
       {#if confirmReset}
         <span class="confirm" role="alert">Reset every setting, including the capture folder and shortcut?</span>

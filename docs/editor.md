@@ -28,7 +28,8 @@ The visual rules are in [ui-design.md](ui-design.md).
 
 - **Status bar:** file name and size on the left, Fit and zoom on the right. Short result
   messages (saved, copied, pixelated) appear before Fit for a few seconds, never over the
-  picture.
+  picture. While an action runs, a label at the top of the picture names it (Copying…,
+  Saving…, Capturing…).
 
 ## Tools
 

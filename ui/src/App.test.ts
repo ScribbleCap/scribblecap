@@ -240,7 +240,7 @@ describe('annotation tools', () => {
     expect(screen.getByRole('status').closest('footer')).toBeTruthy();
     await fireEvent.keyDown(window,{key:'m'});
     expect(screen.getByRole('status').textContent).toBe('');
-    expect(screen.getByText('marker tool selected').matches('.visually-hidden[aria-live=polite]')).toBe(true);
+    expect(screen.getByText('Marker tool selected').matches('.visually-hidden[aria-live=polite]')).toBe(true);
   });
 
   it('starts with the arrow tool and switches tools by key and button', async () => {
@@ -1801,12 +1801,71 @@ describe('uncommitted nudges and per-page clipping', () => {
   });
 });
 
+describe('busy message', () => {
+  const settle = () => act(() => Promise.resolve());
+  async function open() {
+    vi.mocked(bridge.openImage).mockResolvedValue(image());
+    render(App);
+    await fireEvent.keyDown(window, { key: 'o', ctrlKey: true });
+    await waitFor(() => expect(screen.getByLabelText('test.png, 2 by 1 pixels')).toBeTruthy());
+  }
+  const pill = () => document.querySelector('.loading')?.textContent;
+  it('names a copy, a save and an export instead of saying that an image loads', async () => {
+    await open();
+    let finish!: () => void;
+    const pending = () => new Promise<never>(done => { finish = done as () => void; });
+    vi.mocked(bridge.copyImage).mockImplementationOnce(pending);
+    await fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
+    expect(pill()).toBe('Copying…');
+    finish(); await settle(); await waitFor(() => expect(pill()).toBeUndefined());
+    vi.mocked(bridge.saveImage).mockImplementationOnce(pending);
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    expect(pill()).toBe('Saving…');
+    finish(); await waitFor(() => expect(pill()).toBeUndefined());
+    vi.mocked(bridge.saveImage).mockImplementationOnce(pending);
+    await fireEvent.click(screen.getByRole('button', { name: 'Export flat…' }));
+    expect(pill()).toBe('Exporting…');
+    finish(); await waitFor(() => expect(pill()).toBeUndefined());
+  });
+  it('names a capture', async () => {
+    vi.mocked(capture.captureImage).mockReturnValueOnce(new Promise(() => {}));
+    render(App);
+    await fireEvent.click(screen.getByRole('button', { name: 'Capture a region' }));
+    await waitFor(() => expect(pill()).toBe('Capturing…'));
+  });
+});
+
+it('announces a tool by its visible name', async () => {
+  vi.mocked(bridge.openImage).mockResolvedValue(image());
+  render(App);
+  await fireEvent.keyDown(window, { key: 'o', ctrlKey: true });
+  await waitFor(() => expect(screen.getByLabelText('test.png, 2 by 1 pixels')).toBeTruthy());
+  await fireEvent.keyDown(window, { key: 'u' });
+  expect(screen.getByText('Rounded rectangle tool selected')).toBeTruthy();
+  expect(screen.getByText('Add with rounded rectangle')).toBeTruthy();
+  expect(document.body.textContent).not.toContain('roundedRectangle');
+});
+
+it('opens Settings from the app menu, and a second request leaves it open without an error', async () => {
+  render(App);
+  await waitFor(() => expect(vi.mocked(listen).mock.calls.some(call => call[0] === 'background-action')).toBe(true));
+  const handler = vi.mocked(listen).mock.calls.find(call => call[0] === 'background-action')![1];
+  const request = () => act(() => handler({ event: 'background-action', id: 0, payload: { kind: 'settings' } }));
+  await request(); await request();
+  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 describe('third-party notices', () => {
   const open = async () => {
     // jsdom has no modal dialogs.
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
     render(App);
     expect(bridge.thirdPartyNotices).not.toHaveBeenCalled();
+    // In the desktop app the notices and the SVG resolution live in Settings, not in the status bar.
+    expect(document.querySelector('.statusbar')?.textContent).not.toMatch(/notices|SVG/);
+    await fireEvent.click(screen.getByRole('button', { name: 'Capture options' }));
+    await fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings…' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Third-party notices' }));
   };
   it('shows the full bundled list, loaded only when opened', async () => {

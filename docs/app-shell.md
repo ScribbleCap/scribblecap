@@ -13,7 +13,7 @@ capture, so Open is the main button there.
 **Open image** uses a native single-file picker. Rust's formats crate decodes PNG,
 JPEG, WebP, HEIC/HEIF, AVIF, TIFF, BMP and GIF (first frame), including EXIF
 orientation (HEIF rotation for HEIC/AVIF), and rasterises SVG/SVGZ at the
-resolution chosen in the status bar's **SVG** menu (M6-2, [svg.md](svg.md)).
+resolution chosen under **SVG resolution** in Settings (M6-2, [svg.md](svg.md)).
 **Paste image** reads an image from the system clipboard, or SVG markup copied
 as text. Text-only or unavailable clipboard
 content produces a recoverable message. Copy image writes pixels only when explicitly
@@ -354,10 +354,14 @@ versions can share a file. Each preference below is saved as soon as it changes.
 | Hide ScribbleCap while capturing | `hideEditorOnCapture` | `true` | Off keeps the editor window on screen so it appears in the capture. |
 | Show tray/menu-bar icon | `showTrayIcon` | `true` | Off hides the icon. Closing the window then quits, and the Dock icon cannot be hidden, so the app is never left running with no way to reach it. |
 
+Settings also has the **SVG resolution** ([svg.md](svg.md)), kept in the page's local
+storage and not in this file, and the **Third-party notices**. On macOS the app menu
+opens Settings too (⌘,); elsewhere it is in the Capture menu and the tray menu.
+
 Changing the default colour or size also changes the current tool style. An invalid
 colour or size in the file falls back to its default. **Reset to defaults** asks
-first, then restores every setting, including the capture folder and the global
-shortcut. JPEG export quality is fixed at 90.
+first, then restores every setting, including the capture folder, the global
+shortcut and the SVG resolution. JPEG export quality is fixed at 90.
 
 HiDPI: the canvas backing store is sized by `devicePixelRatio`. The ratio is now
 re-read when the window moves to a display with another scale factor, not only when
