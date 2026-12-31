@@ -242,17 +242,16 @@ fn stamp_paths(stamp: &Stamp) -> Vec<PaintedPath> {
     fill(&mut out, circle(Point::new(0.0, 0.0), 1.0), color);
     let white = Color::rgb(255, 255, 255);
     match stamp.stamp.as_str() {
-        // Signal set, drawn specifically for ScribbleCap. A dashed inner frame
-        // and offset motif form a new badge design; no reference artwork used.
+        // Signal set, drawn specifically for ScribbleCap: a plain ring inside the
+        // badge edge around one centred symbol. No reference artwork used.
         "signal-check" | "signal-alert" | "signal-spark" => {
-            for (a, b) in [
-                ((-0.62, -0.15), (-0.62, -0.42)),
-                ((-0.62, -0.42), (-0.35, -0.62)),
-                ((0.35, 0.62), (0.62, 0.42)),
-                ((0.62, 0.42), (0.62, 0.15)),
-            ] {
-                stroke(&mut out, polyline(&[a, b], false), white, 0.07, true);
-            }
+            stroke(
+                &mut out,
+                circle(Point::new(0.0, 0.0), 0.8),
+                white,
+                0.06,
+                true,
+            );
             match stamp.stamp.as_str() {
                 "signal-check" => {
                     stroke(
@@ -267,12 +266,12 @@ fn stamp_paths(stamp: &Stamp) -> Vec<PaintedPath> {
                 "signal-alert" => {
                     stroke(
                         &mut out,
-                        polyline(&[(-0.08, -0.42), (0.08, 0.09)], false),
+                        polyline(&[(0.0, -0.42), (0.0, 0.1)], false),
                         white,
-                        0.15,
+                        0.16,
                         true,
                     );
-                    fill(&mut out, circle(Point::new(0.15, 0.36), 0.09), white);
+                    fill(&mut out, circle(Point::new(0.0, 0.38), 0.1), white);
                 }
                 _ => fill(
                     &mut out,
