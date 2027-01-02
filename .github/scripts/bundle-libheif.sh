@@ -112,12 +112,29 @@ case "$RUNNER_OS" in
       # shellcheck disable=SC2016 # $ORIGIN is for the dynamic linker
       echo "$rustflags_var="'-C link-arg=-Wl,-rpath,$ORIGIN/../lib/scribblecap'
     } >> "$env_file"
-    python3 - "$stage" "$config" <<'PY'
+python3 - "$stage" "$config" <<'PY'
 import json, os, sys
 stage, config = sys.argv[1:]
 files = {f"/usr/lib/scribblecap/{name}": os.path.join(stage, name)
          for name in sorted(os.listdir(stage))}
-json.dump({"bundle": {"linux": {"deb": {"files": files}}}}, open(config, "w"), indent=2)
+# linuxdeploy bundles these Ubuntu 22.04 system libraries in the AppImage.
+# Its automatic copy omits their copyright files. Keep this list aligned with
+# check-installer-notices.sh, which fails if a newly bundled library is missed.
+copyright_packages = """
+  dconf-gsettings-backend glib-networking libbz2-1.0 libcap2
+  libdbus-1-3 libgdk-pixbuf-2.0-dev libglib2.0-dev libkeyutils1
+  liblzma5 libpango1.0-dev libpcre3 librsvg2-common librsvg2-dev
+  libselinux1
+""".split()
+copyrights = {}
+for package in copyright_packages:
+    path = f"/usr/share/doc/{package}/copyright"
+    if not os.path.isfile(path):
+        raise SystemExit(f"Missing copyright file for AppImage library: {path}")
+    copyrights[path] = path
+json.dump({"bundle": {"linux": {"deb": {"files": files},
+                                "appimage": {"files": copyrights}}}},
+          open(config, "w"), indent=2)
 PY
     ;;
   macOS)

@@ -1,5 +1,18 @@
 # Packaging and releases
 
+## Rehearse before tagging
+
+Push a `release/*` branch to run the same four packaging jobs without creating a
+GitHub release. The workflow checks notices inside every installer, then uploads
+the installers and libheif source as Actions artifacts for seven days. Download and
+install those artifacts on macOS (both architectures), Windows and Linux, following
+the [release candidate checklist](manual-testing.md#8-release-candidate--m5-1).
+This rehearsal lets packaging failures be fixed in a PR before a public `v*` tag.
+It does not replace the tagged build or its smoke tests: the tagged commit must be
+the reviewed commit, after the release PR is merged.
+
+## Tag and draft release
+
 Pushing a tag `v<workspace version>` runs `.github/workflows/release.yml`.
 For example, workspace version `0.1.0` requires tag `v0.1.0`. Update
 `Cargo.toml` and `Cargo.lock` together before tagging. Tags with a prerelease
@@ -26,7 +39,9 @@ including peeling annotated tags. This catches an invalid dependency pin before
 a release is tagged; it does not replace building and inspecting installers.
 Each job writes the [third-party notices](third-party-notices.md) for its own build and
 stops if one is missing. After packaging it opens every installer and checks the file
-inside. Installers are uploaded before that check, so never publish a draft with a
+inside. The Linux AppImage also includes copyright files for system libraries copied
+by linuxdeploy; the installer check catches any new library without its text. Tagged
+installers are uploaded before that check, so never publish a draft with a
 failed job.
 
 Only the release jobs have permission to write releases. No signing secrets are
@@ -43,7 +58,8 @@ modify an already published release. A partial build remains a draft.
 3. Check that the draft contains both macOS architectures, the Windows MSI,
    AppImage and Debian package, and the `libheif-<version>-source.tar.gz` that the
    LGPL requires. Include known limitations in release notes.
-4. Publish the draft manually when the checks above pass.
+4. Publish the draft manually when the checks above pass. Submit the release to
+   Flathub separately after the installers have passed their checks.
 
 ## Unsigned builds
 

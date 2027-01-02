@@ -135,6 +135,9 @@ Run on **macOS, Windows and Linux**.
 
 ## 8. Release candidate — M5-1 ([releases.md](releases.md))
 
+- [ ] Push a `release/*` branch and download the four rehearsal installer artifacts
+  plus the libheif source artifact. Smoke test the installers before tagging.
+
 - [ ] Push a `v*` tag; CI green; all four packaging jobs pass.
 - [ ] Draft has macOS arm64 + x86_64, Windows MSI, AppImage and `.deb`.
 - [ ] Install each one; open, annotate, copy, save, reopen. Record OS versions.
