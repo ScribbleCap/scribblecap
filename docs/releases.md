@@ -1,5 +1,18 @@
 # Packaging and releases
 
+## Rehearse before tagging
+
+Push a `release/*` branch to run the same four packaging jobs without creating a
+GitHub release. The workflow checks notices inside every installer, then uploads
+the installers and libheif source as Actions artifacts for seven days. Download and
+install those artifacts on macOS (both architectures), Windows and Linux, following
+the [release candidate checklist](manual-testing.md#8-release-candidate--m5-1).
+This rehearsal lets packaging failures be fixed in a PR before a public `v*` tag.
+It does not replace the tagged build or its smoke tests: the tagged commit must be
+the reviewed commit, after the release PR is merged.
+
+## Tag and draft release
+
 Pushing a tag `v<workspace version>` runs `.github/workflows/release.yml`.
 For example, workspace version `0.1.0` requires tag `v0.1.0`. Update
 `Cargo.toml` and `Cargo.lock` together before tagging. Tags with a prerelease
@@ -43,7 +56,8 @@ modify an already published release. A partial build remains a draft.
 3. Check that the draft contains both macOS architectures, the Windows MSI,
    AppImage and Debian package, and the `libheif-<version>-source.tar.gz` that the
    LGPL requires. Include known limitations in release notes.
-4. Publish the draft manually when the checks above pass.
+4. Publish the draft manually when the checks above pass. Submit the release to
+   Flathub separately after the installers have passed their checks.
 
 ## Unsigned builds
 

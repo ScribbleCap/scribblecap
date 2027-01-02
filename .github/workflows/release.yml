@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: ['release/**']
 
 permissions:
   contents: read
@@ -13,6 +14,7 @@ concurrency:
 
 jobs:
   prepare:
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -53,6 +55,7 @@ jobs:
 
   bundle:
     needs: prepare
+    if: ${{ always() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') }}
     name: Package ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     permissions:
@@ -133,6 +136,7 @@ jobs:
         run: python3 scripts/third-party-notices.py --target '${{ matrix.target }}' --native "$SCRIBBLECAP_NATIVE"
 
       - name: Build installers and upload to draft release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -148,16 +152,50 @@ jobs:
           # tauri build has no --locked option; cargo arguments go after `--`.
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config ${{ env.SCRIBBLECAP_LIBHEIF_CONFIG }} -- --locked
 
+      - name: Build rehearsal installers
+        if: startsWith(github.ref, 'refs/heads/release/')
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '14.0'
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          pnpm --dir ui tauri build --target '${{ matrix.target }}' \
+            --bundles '${{ matrix.bundles }}' \
+            --config "$SCRIBBLECAP_LIBHEIF_CONFIG" -- --locked
+
       # A failure here fails the job; do not publish the draft (docs/releases.md).
       - name: Check the notices inside each installer
         run: .github/scripts/check-installer-notices.sh '${{ matrix.target }}'
 
+      - name: Upload rehearsal installers
+        if: startsWith(github.ref, 'refs/heads/release/')
+        uses: actions/upload-artifact@v6
+        with:
+          name: scribblecap-${{ matrix.target }}
+          path: |
+            target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            target/${{ matrix.target }}/release/bundle/msi/*.msi
+            target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            target/${{ matrix.target }}/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
       # The LGPL requires the source of the libheif we ship, with our changes.
-      - name: Attach the libheif source
+      - name: Archive the libheif source
         if: runner.os == 'Linux'
+        run: |
+          python3 .github/scripts/libheif-source.py "$SCRIBBLECAP_LIBHEIF_PORT" "$RUNNER_TEMP/libheif-source"
+      - name: Attach the libheif source
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          python3 .github/scripts/libheif-source.py "$SCRIBBLECAP_LIBHEIF_PORT" "$RUNNER_TEMP/libheif-source"
           gh release upload "$RELEASE_TAG" "$RUNNER_TEMP"/libheif-source/*.tar.gz --clobber
+      - name: Upload rehearsal libheif source
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/release/')
+        uses: actions/upload-artifact@v6
+        with:
+          name: libheif-source
+          path: ${{ runner.temp }}/libheif-source/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
