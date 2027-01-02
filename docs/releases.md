@@ -39,7 +39,9 @@ including peeling annotated tags. This catches an invalid dependency pin before
 a release is tagged; it does not replace building and inspecting installers.
 Each job writes the [third-party notices](third-party-notices.md) for its own build and
 stops if one is missing. After packaging it opens every installer and checks the file
-inside. Installers are uploaded before that check, so never publish a draft with a
+inside. The Linux AppImage also includes copyright files for system libraries copied
+by linuxdeploy; the installer check catches any new library without its text. Tagged
+installers are uploaded before that check, so never publish a draft with a
 failed job.
 
 Only the release jobs have permission to write releases. No signing secrets are
