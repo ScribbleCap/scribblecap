@@ -837,15 +837,22 @@
         if (action.kind === 'show') return;
         if (action.kind === 'error') { error=action.message; return; }
         if (action.kind === 'quit') {
-          if (quitting || prompt) return;
+          if (quitting) return; // the first request answers for both
+          // Every request gets an answer: a logout or shutdown may be waiting for it.
+          if (prompt) { await background.quitCancelled().catch(report); return; }
           quitting=true;
+          let leaving=false;
           try {
             await capture.cancelCapture();
             while(busy && alive) await new Promise(resolve=>window.setTimeout(resolve,50));
             if (!alive) return;
             settingsOpen=false;
-            if (await confirmReplace()) await background.finishQuit().catch(report);
-          } finally {quitting=false;}
+            if (await confirmReplace()) { await background.finishQuit(); leaving=true; }
+          } catch (cause) { report(cause); }
+          finally {
+            quitting=false;
+            if (!leaving) await background.quitCancelled().catch(report);
+          }
           return;
         }
         if (action.kind === 'settings' && settingsOpen) return;

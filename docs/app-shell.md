@@ -261,9 +261,18 @@ On macOS, **ScribbleCap → Quit ScribbleCap** (Cmd+Q) takes the same route as t
 tray's Quit, directly from Rust, so it also works while a dialog is open; a request
 made while the unsaved-work prompt is showing does not open a second one. If the
 editor page is not listening yet, Quit waits for it; a second Quit then exits at
-once, so a page that never loads cannot keep the app running. Known gap: Dock →
-Quit, logout, restart and shutdown send Cocoa's `terminate:`, which tao 0.37 does
-not let the app intercept, so they still end the app without the prompt.
+once, so a page that never loads cannot keep the app running.
+
+Dock → Quit, logout, restart and shutdown send Cocoa's `terminate:` instead. AppKit then
+asks the application delegate `applicationShouldTerminate:`, which tao does not implement,
+so `app/src/quit_macos.rs` adds it to tao's delegate class at startup (M5-22):
+
+- **Dock → Quit** (no quit reason in the Apple event) is cancelled and follows the Cmd+Q
+  route. A second Dock → Quit while the prompt shows changes nothing.
+- **Logout, restart and shutdown** (the event has a `kAEQuitReason`) wait for the page's
+  answer. Save and Discard let them continue; Cancel, a failed or cancelled save, or
+  another unsaved-work prompt that is already open stops them. macOS gives up by itself
+  if no answer comes.
 
 Tray/hotkey/CLI requests wait for the editor's listener-ready handshake, then use
 its existing unsaved-work prompt and the existing Rust capture/countdown flow.

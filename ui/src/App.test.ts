@@ -9,7 +9,7 @@ import type { LoadedImage } from './lib/image-packet';
 import { transformImage } from './lib/canvas-transform';
 vi.mock('./lib/canvas-transform', () => ({ transformImage: vi.fn() }));
 import * as background from './lib/background';
-vi.mock('./lib/background',()=>({backgroundStatus:vi.fn().mockResolvedValue({trayAvailable:true,hotkeyAvailable:true,hotkeyError:null,trayNote:null,platform:'macos'}),setBackgroundSettings:vi.fn(),backgroundReady:vi.fn().mockResolvedValue(undefined),showEditor:vi.fn().mockResolvedValue(undefined),finishQuit:vi.fn().mockResolvedValue(undefined),backgroundCapture:vi.fn()}));
+vi.mock('./lib/background',()=>({backgroundStatus:vi.fn().mockResolvedValue({trayAvailable:true,hotkeyAvailable:true,hotkeyError:null,trayNote:null,platform:'macos'}),setBackgroundSettings:vi.fn(),backgroundReady:vi.fn().mockResolvedValue(undefined),quitCancelled:vi.fn().mockResolvedValue(undefined),showEditor:vi.fn().mockResolvedValue(undefined),finishQuit:vi.fn().mockResolvedValue(undefined),backgroundCapture:vi.fn()}));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 /** The core the app loaded last, to read a drawing that is still being dragged. */
 const live = vi.hoisted(() => ({ core: null as import('./lib/core').Core | null }));
@@ -34,7 +34,7 @@ beforeEach(() => {
   platform.desktop = true;
   vi.mocked(transformImage).mockReset();
   vi.mocked(background.backgroundCapture).mockReset().mockResolvedValue(null);
-  vi.mocked(background.showEditor).mockClear();vi.mocked(background.finishQuit).mockClear();
+  vi.mocked(background.showEditor).mockClear();vi.mocked(background.finishQuit).mockReset().mockResolvedValue(undefined);vi.mocked(background.quitCancelled).mockClear();
   platform.systemShareSupported = true;
   vi.mocked(bridge.shareImage).mockReset().mockResolvedValue();
   vi.mocked(bridge.openImage).mockReset(); vi.mocked(bridge.pasteImage).mockReset(); transform.mockReset();
@@ -1854,6 +1854,68 @@ it('opens Settings from the app menu, and a second request leaves it open withou
   await request(); await request();
   expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+describe('quit request', () => {
+  async function setup(unsaved: boolean) {
+    vi.mocked(bridge.openImage).mockResolvedValue(image());
+    render(App);
+    await waitFor(() => expect(vi.mocked(listen).mock.calls.some(call => call[0] === 'background-action')).toBe(true));
+    await fireEvent.keyDown(window, { key: 'o', ctrlKey: true });
+    await waitFor(() => expect(screen.getByLabelText('test.png, 2 by 1 pixels')).toBeTruthy());
+    if (unsaved) {
+      await fireEvent.keyDown(window, { key: 'a' });
+      await fireEvent.click(screen.getByRole('button', { name: 'Add annotation', hidden: true }));
+    }
+    const handler = vi.mocked(listen).mock.calls.find(call => call[0] === 'background-action')![1];
+    return () => handler({ event: 'background-action', id: 0, payload: { kind: 'quit' } }) as unknown as Promise<void>;
+  }
+  const answer = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  it('quits without a prompt when nothing is unsaved', async () => {
+    await (await setup(false))();
+    expect(background.finishQuit).toHaveBeenCalledOnce();
+    expect(background.quitCancelled).not.toHaveBeenCalled();
+  });
+  it('reports Cancel once, so that a waiting logout stops, and asks again next time', async () => {
+    const quit = await setup(true);
+    const first = quit();
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy());
+    await quit(); // a second request while the prompt shows
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+    expect(background.quitCancelled).not.toHaveBeenCalled();
+    await answer('Cancel'); await first;
+    expect(background.quitCancelled).toHaveBeenCalledOnce();
+    expect(background.finishQuit).not.toHaveBeenCalled();
+    const again = quit();
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy());
+    await answer('Discard'); await again;
+    expect(background.finishQuit).toHaveBeenCalledOnce();
+    expect(background.quitCancelled).toHaveBeenCalledOnce();
+  });
+  it('keeps the app open when the save is cancelled', async () => {
+    const quit = await setup(true);
+    vi.mocked(bridge.saveImage).mockResolvedValueOnce(null);
+    const pending = quit();
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy());
+    await answer('Save…'); await pending;
+    expect(background.finishQuit).not.toHaveBeenCalled();
+    expect(background.quitCancelled).toHaveBeenCalledOnce();
+  });
+  it('answers at once when another unsaved-work prompt is open', async () => {
+    const quit = await setup(true);
+    await fireEvent.keyDown(window, { key: 'o', ctrlKey: true });
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy());
+    await quit();
+    expect(background.quitCancelled).toHaveBeenCalledOnce();
+    expect(background.finishQuit).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+  });
+  it('answers when the app cannot finish quitting', async () => {
+    vi.mocked(background.finishQuit).mockRejectedValueOnce(new Error('Quit failed'));
+    await (await setup(false))();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Quit failed'));
+    expect(background.quitCancelled).toHaveBeenCalledOnce();
+  });
 });
 
 describe('third-party notices', () => {

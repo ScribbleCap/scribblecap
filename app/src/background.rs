@@ -37,6 +37,8 @@ pub struct Status {
 pub struct Runtime {
     ready: AtomicBool,
     pub exiting: AtomicBool,
+    /// macOS holds a logout, restart or shutdown until the page answers.
+    pub system_waits: AtomicBool,
     pending: Mutex<VecDeque<Action>>,
     pub status: Mutex<Status>,
     registered: Mutex<Option<Shortcut>>,
@@ -134,6 +136,10 @@ impl Runtime {
         }
         true
     }
+    #[cfg(target_os = "macos")]
+    pub fn is_ready(&self) -> bool {
+        self.ready.load(Ordering::SeqCst)
+    }
     pub fn page_started(&self, label: &str) {
         if label == "main" {
             // Do not take pending's lock on the UI thread: emitting can wait for it.
@@ -179,7 +185,28 @@ pub fn shell_show_editor(app: AppHandle) {
 pub fn shell_finish_quit(app: AppHandle) {
     app.state::<Runtime>().exiting.store(true, Ordering::SeqCst);
     crate::capture::shell_capture_cancel(app.clone());
-    app.exit(0);
+    if !answer_system(&app, true) {
+        app.exit(0);
+    }
+}
+/// The page keeps the app open: Cancel, or a Save that did not finish.
+#[tauri::command]
+pub fn shell_quit_cancelled(app: AppHandle) {
+    answer_system(&app, false);
+}
+/// Answers a waiting logout, restart or shutdown. False when nothing is waiting.
+fn answer_system(app: &AppHandle, may_quit: bool) -> bool {
+    let waiting = app
+        .state::<Runtime>()
+        .system_waits
+        .swap(false, Ordering::SeqCst);
+    #[cfg(target_os = "macos")]
+    if waiting {
+        crate::quit_macos::answer(app, may_quit);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = may_quit;
+    waiting
 }
 #[tauri::command]
 pub async fn shell_background_capture(
