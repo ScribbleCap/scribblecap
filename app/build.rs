@@ -5,6 +5,7 @@ const COMMANDS: &[&str] = &[
     "shell_background_status",
     "shell_show_editor",
     "shell_finish_quit",
+    "shell_quit_cancelled",
     "shell_background_capture",
     "shell_set_background_settings",
     "shell_open_image",

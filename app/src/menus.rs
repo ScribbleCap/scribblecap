@@ -45,8 +45,8 @@ pub fn install(app: &App) -> tauri::Result<()> {
     let zoom_in = item("zoom-in", "Zoom in", Some("CmdOrCtrl+="))?;
     let zoom_out = item("zoom-out", "Zoom out", Some("CmdOrCtrl+-"))?;
     let view = Submenu::with_items(app, "View", true, &[&fit, &actual, &zoom_in, &zoom_out])?;
-    // Not PredefinedMenuItem::quit: it sends `terminate:`, which ends the app
-    // without RunEvent::ExitRequested and so without the unsaved-work prompt.
+    // Not PredefinedMenuItem::quit: it sends `terminate:`, which only quit_macos.rs can
+    // hold back. This item reaches the unsaved-work prompt directly.
     #[cfg(target_os = "macos")]
     let quit = item(QUIT, "Quit ScribbleCap", Some("CmdOrCtrl+Q"))?;
     #[cfg(target_os = "macos")]

@@ -16,6 +16,8 @@ mod output_linux;
 mod pdf;
 mod pixel_request;
 mod privacy;
+#[cfg(target_os = "macos")]
+mod quit_macos;
 mod settings;
 mod shell;
 mod system_share;
@@ -54,6 +56,8 @@ fn main() {
             app.handle().set_theme(theme.native());
             menus::install(app)?;
             background::initialize(app.handle());
+            #[cfg(target_os = "macos")]
+            quit_macos::install(app.handle());
             if let Some(action) = initial.clone() {
                 background::request(app.handle(), action);
             }
@@ -93,6 +97,7 @@ fn main() {
             background::shell_background_status,
             background::shell_show_editor,
             background::shell_finish_quit,
+            background::shell_quit_cancelled,
             background::shell_background_capture,
             settings::shell_set_background_settings,
             shell::shell_open_image,

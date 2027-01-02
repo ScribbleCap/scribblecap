@@ -67,6 +67,11 @@ Run on **macOS, Windows and Linux**.
 - [ ] Cmd+Q and ScribbleCap → Quit ScribbleCap with unsaved work, also with Settings
   open: one prompt; Cmd+Q again while it shows adds no second prompt; Cancel keeps
   the work and a later Cmd+Q asks again.
+- [ ] Dock → Quit with unsaved work: Save / Discard / Cancel, also with the editor hidden;
+  Dock → Quit again while the prompt shows does not end the app; with nothing unsaved it
+  quits at once.
+- [ ] Log out with unsaved work: Cancel stops the logout and keeps the work; Discard lets it
+  continue. With nothing unsaved the logout is not interrupted.
 - [ ] Default shortcut doesn't clash with the OS screenshot keys (3/4/5).
 
 **Windows**

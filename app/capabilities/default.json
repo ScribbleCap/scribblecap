@@ -41,6 +41,7 @@
     "allow-shell-background-status",
     "allow-shell-show-editor",
     "allow-shell-finish-quit",
+    "allow-shell-quit-cancelled",
     "allow-shell-background-capture",
     "allow-shell-set-background-settings"
   ]

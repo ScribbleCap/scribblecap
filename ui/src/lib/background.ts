@@ -7,6 +7,8 @@ export const backgroundStatus = () => invoke<BackgroundStatus>('shell_background
 export const backgroundReady = () => invoke<void>('shell_background_ready');
 export const showEditor = () => invoke<void>('shell_show_editor');
 export const finishQuit = () => invoke<void>('shell_finish_quit');
+/** The app stays open; a logout or shutdown waiting for the answer stops. */
+export const quitCancelled = () => invoke<void>('shell_quit_cancelled');
 export function setBackgroundSettings(hotkey:string,keepRunning:boolean,hideDockIcon:boolean):Promise<CaptureSettings> {return invoke('shell_set_background_settings',{hotkey,keepRunning,hideDockIcon});}
 export async function backgroundCapture(mode:CaptureMode,delay:number){
   const response=await invoke<ArrayBuffer|number[]>('shell_background_capture',{mode,delay});
