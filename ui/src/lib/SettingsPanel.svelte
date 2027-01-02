@@ -69,6 +69,8 @@
   <div class="panel" bind:this={dialog} role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" onkeydown={onKey}>
     <h2>Settings</h2>
     {#if error}<p class="problem" role="alert">{error}</p>{/if}
+    <div class="settings-grid">
+    <section class="settings-group" aria-label="Appearance and tools">
     <h3>Appearance</h3>
     <div class="setting"><label for="theme"><strong>Theme</strong></label>
       <select id="theme" value={preferences.theme} onchange={(event) => prefer({ theme: event.currentTarget.value as Preferences['theme'] })}>
@@ -81,6 +83,8 @@
       <select id="tool-width" value={preferences.toolWidth} onchange={(event) => prefer({ toolWidth: Number(event.currentTarget.value) })}>
         {#each TOOL_WIDTHS as size (size)}<option value={size}>{size} px</option>{/each}
       </select></div>
+    </section>
+    <section class="settings-group" aria-label="Files and capture">
     <h3>Opening</h3>
     <div class="setting"><div><label for="svg-resolution"><strong>SVG resolution</strong></label><span id="svg-hint" class="wrap">Used for the next SVG you open, drop or paste.</span></div>
       <select id="svg-resolution" aria-describedby="svg-hint" value={dpi} onchange={(event) => chooseDpi(Number(event.currentTarget.value))}>
@@ -104,6 +108,8 @@
       <div><strong id="hide-editor-label">Hide ScribbleCap while capturing</strong><span id="hide-editor-hint" class="wrap">Turn off to include the editor window in a capture.</span></div>
       <input type="checkbox" role="switch" aria-labelledby="hide-editor-label" aria-describedby="hide-editor-hint" checked={preferences.hideEditorOnCapture} onchange={(event) => prefer({ hideEditorOnCapture: event.currentTarget.checked })} />
     </div>
+    </section>
+    <section class="settings-group" aria-label="Background and app">
     <h3>Background</h3>
     <div class="setting">
       <div><strong id="tray-icon-label">Show {status.platform === 'macos' ? 'menu bar' : 'tray'} icon</strong><span id="tray-icon-hint" class="wrap">Without it, closing the window quits ScribbleCap{status.platform === 'macos' ? ' and the Dock icon stays visible' : ''}.</span></div>
@@ -121,6 +127,8 @@
     </form>
     <h3>About</h3>
     <div class="setting"><span class="wrap">Licences of the software in ScribbleCap.</span><button onclick={notices}>Third-party notices</button></div>
+    </section>
+    </div>
     <div class="row">
       {#if confirmReset}
         <span class="confirm" role="alert">Reset every setting, including the capture folder and shortcut?</span>
@@ -134,7 +142,11 @@
 </div>
 <style>
   .scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgb(0 0 0 / .35); }
-  .panel { width: min(30rem, calc(100vw - 2rem)); padding: 1.2rem 1.4rem; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: .7rem; box-shadow: 0 8px 30px rgb(0 0 0 / .3); }
+  .panel { width: min(72rem, calc(100vw - 2rem)); padding: 1.2rem 1.4rem; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: .7rem; box-shadow: 0 8px 30px rgb(0 0 0 / .3); }
+  .settings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; }
+  .settings-group { min-width: 0; }
+  @media (max-width: 70rem) { .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 48rem) { .settings-grid { grid-template-columns: 1fr; gap: .5rem; } .panel { width: min(30rem, calc(100vw - 2rem)); } }
   h2 { margin: 0 0 .8rem; font-size: 1rem; }
   .setting { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
   .setting div { display: grid; gap: .15rem; min-width: 0; }
@@ -142,7 +154,7 @@
   .setting #auto-save-hint { white-space: normal; }
   .problem { margin: 0 0 .6rem; padding: .4rem .6rem; color: var(--error-ink); background: var(--error-bg); border-radius: .4rem; font-size: .8rem; }
   .help { font-size:.8rem;color:var(--ink-2);white-space:normal; }
-  .panel {max-height:90vh;overflow:auto;}
+  .panel {max-height:90dvh;overflow:auto;}
   h3 { margin: .9rem 0 .2rem; font-size: .75rem; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
   .setting .wrap { white-space: normal; }
   select, input[type='color'] { font: inherit; font-size: 12px; min-height: 28px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }

@@ -41,9 +41,6 @@ the steps are in [manual-testing.md](manual-testing.md).
   [editor-tools.md](editor-tools.md#keyboard-and-screen-reader-access-m5-3).
 - **M5-20 Clearer messages, colours and Settings** (to verify). See
   [app-shell.md](app-shell.md#settings-m5-2) and [ui-design.md](ui-design.md#colours).
-- **M5-21 Settings without a long scroll.** Settings is one narrow list that scrolls even on a
-  27-inch display. Done when: every setting is visible without scrolling on a large display,
-  grouped so it is easy to find, and small windows can still reach all of them.
 - **M5-13 Quit asks about unsaved work on macOS** (to verify). See [app-shell.md](app-shell.md).
 - **Custom title bars on Windows and Linux.** Done when: tools sit in the title bar as on
   macOS, with native window controls. See [ui-design.md](ui-design.md).

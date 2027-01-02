@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
 import SettingsPanel from './SettingsPanel.svelte';
 import { backgroundStatus,setBackgroundSettings } from './background';
@@ -17,6 +17,19 @@ beforeEach(() => {
   vi.mocked(setPreferences).mockReset().mockImplementation(async next => ({ captureFolder: null, autoSave: false, ...next }));
   vi.mocked(resetSettings).mockReset().mockResolvedValue({ captureFolder: null, autoSave: false, ...DEFAULT_PREFERENCES });
   delete document.documentElement.dataset.theme;
+});
+
+it('groups every setting by purpose without hiding controls', () => {
+  render(SettingsPanel, { close: vi.fn() });
+  const appearance = within(screen.getByRole('region', { name: 'Appearance and tools' }));
+  const files = within(screen.getByRole('region', { name: 'Files and capture' }));
+  const background = within(screen.getByRole('region', { name: 'Background and app' }));
+  expect(appearance.getByLabelText('Theme')).toBeTruthy();
+  expect(appearance.getByLabelText('Default size')).toBeTruthy();
+  expect(files.getByLabelText('SVG resolution')).toBeTruthy();
+  expect(files.getByRole('switch', { name: 'Auto-save captures' })).toBeTruthy();
+  expect(background.getByLabelText('Global region shortcut')).toBeTruthy();
+  expect(background.getByRole('button', { name: 'Third-party notices' })).toBeTruthy();
 });
 
 it('shows auto-save off and no folder by default', async () => {
