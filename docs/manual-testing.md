@@ -93,6 +93,8 @@ Run on **macOS, Windows and Linux**.
 - [ ] CLI launched before the page is ready, and while the editor is hidden.
 - [ ] Duplicate requests don't start two captures at once.
 - [ ] Settings survive a restart; old two-field settings files still load.
+- [ ] Settings on a large display shows every group and control without scrolling;
+  shrink the window and reach every control, Reset and Close by scrolling and Tab.
 
 ## 5. System share — M5-5 ([app-shell.md](app-shell.md#system-share-m5-5))
 

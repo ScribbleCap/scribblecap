@@ -357,6 +357,10 @@ versions can share a file. Each preference below is saved as soon as it changes.
 Settings also has the **SVG resolution** ([svg.md](svg.md)), kept in the page's local
 storage and not in this file, and the **Third-party notices**. On macOS the app menu
 opens Settings too (⌘,); elsewhere it is in the Capture menu and the tray menu.
+The panel groups controls into Appearance and tools, Files and capture, and Background
+and app. It places these groups in three columns on a wide display, two on a medium
+window, and one scrollable column on a small window. The Close and Reset controls stay
+after the groups in keyboard order.
 
 Changing the default colour or size also changes the current tool style. An invalid
 colour or size in the file falls back to its default. **Reset to defaults** asks
